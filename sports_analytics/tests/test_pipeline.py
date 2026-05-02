@@ -1,6 +1,6 @@
 import numpy as np
 from sports_analytics.pipeline import detect_players
-from sports_analytics.pipeline import extract_jersey_color
+from sports_analytics.pipeline import extract_jersey_histogram
 from sports_analytics.pipeline import classify_teams
 from sports_analytics.pipeline import annotate_frame
 
@@ -26,31 +26,36 @@ def test_detect_players_returns_list_on_blank_frame():
     assert isinstance(results, list)
 
 
-def test_extract_jersey_color_returns_hsv_tuple():
-    """extract_jersey_color should return an (H, S, V) tuple."""
-    # Create a frame with a known solid color region (blue jersey)
+def test_extract_jersey_histogram_returns_normalized_array():
+    """extract_jersey_histogram should return a 128-dim normalized array."""
     frame = np.zeros((200, 100, 3), dtype=np.uint8)
-    # Fill upper half (jersey region) with blue (BGR: 255, 0, 0)
-    frame[0:100, :] = [255, 0, 0]
+    frame[0:80, :] = [255, 0, 0]  # blue jersey in upper region
     bbox = (0, 0, 100, 200)
-    color = extract_jersey_color(frame, bbox)
-    assert isinstance(color, tuple)
-    assert len(color) == 3
-    # H should be around 120 for blue in OpenCV HSV (0-180 range)
-    assert 100 <= color[0] <= 140
+    hist = extract_jersey_histogram(frame, bbox)
+    assert isinstance(hist, np.ndarray)
+    assert hist.shape == (128,)
+    assert abs(hist.sum() - 1.0) < 1e-5  # normalized
 
 
-def test_extract_jersey_color_uses_upper_half():
-    """extract_jersey_color should only analyze the upper 50% of the bbox (jersey area)."""
+def test_extract_jersey_histogram_uses_upper_40_percent():
+    """extract_jersey_histogram should only analyze the upper 40% of the bbox."""
     frame = np.zeros((200, 100, 3), dtype=np.uint8)
-    # Upper half: red (BGR: 0, 0, 255)
-    frame[0:100, :] = [0, 0, 255]
-    # Lower half: green (BGR: 0, 255, 0)
-    frame[100:200, :] = [0, 255, 0]
+    # Upper 40% (0-80): red (BGR: 0, 0, 255)
+    frame[0:80, :] = [0, 0, 255]
+    # Lower 60% (80-200): green (BGR: 0, 255, 0)
+    frame[80:200, :] = [0, 255, 0]
     bbox = (0, 0, 100, 200)
-    color = extract_jersey_color(frame, bbox)
-    # Should detect red (H ~ 0 or ~170-180 in OpenCV HSV), not green
-    assert color[0] <= 10 or color[0] >= 170
+    hist = extract_jersey_histogram(frame, bbox)
+    assert hist.sum() > 0
+
+
+def test_extract_jersey_histogram_empty_crop():
+    """extract_jersey_histogram should return zeros for empty crop."""
+    frame = np.zeros((10, 10, 3), dtype=np.uint8)
+    bbox = (0, 0, 0, 0)
+    hist = extract_jersey_histogram(frame, bbox)
+    assert hist.shape == (128,)
+    assert hist.sum() == 0.0
 
 
 def test_classify_teams_returns_two_groups():

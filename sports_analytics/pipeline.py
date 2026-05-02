@@ -50,36 +50,44 @@ def detect_players(
     return detections
 
 
-def extract_jersey_color(frame: np.ndarray, bbox: tuple[int, int, int, int]) -> tuple[int, int, int]:
-    """Extract dominant jersey color from the upper 50% of a bounding box.
+def extract_jersey_histogram(
+    frame: np.ndarray,
+    bbox: tuple[int, int, int, int],
+    h_bins: int = 16,
+    s_bins: int = 8,
+) -> np.ndarray:
+    """Extract a normalized HS color histogram from the upper 40% of a bounding box.
 
     Args:
         frame: BGR image (OpenCV format)
         bbox: (x1, y1, x2, y2) bounding box
+        h_bins: number of hue bins (default 16)
+        s_bins: number of saturation bins (default 8)
 
     Returns:
-        (H, S, V) tuple of the dominant jersey color in OpenCV HSV space (H: 0-180)
+        Flattened, normalized histogram array of shape (h_bins * s_bins,).
     """
     x1, y1, x2, y2 = bbox
     height = y2 - y1
-    # Crop upper 50% (jersey region)
-    crop = frame[y1:y1 + height // 2, x1:x2]
+    width = x2 - x1
+    if height <= 0 or width <= 0:
+        return np.zeros(h_bins * s_bins, dtype=np.float32)
+
+    # Crop upper 40% (jersey region)
+    crop = frame[y1:y1 + int(height * 0.4), x1:x2]
     if crop.size == 0:
-        return (0, 0, 0)
+        return np.zeros(h_bins * s_bins, dtype=np.float32)
 
-    # Convert to HSV
     hsv_crop = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
-    pixels = hsv_crop.reshape(-1, 3)
-
-    # K-means with k=3 to separate jersey, skin, background
-    kmeans = KMeans(n_clusters=min(3, len(pixels)), random_state=42, n_init=5)
-    kmeans.fit(pixels)
-    centers = kmeans.cluster_centers_
-
-    # Pick the cluster with highest saturation as the jersey color
-    jersey_idx = np.argmax(centers[:, 1])  # column 1 = saturation
-    h, s, v = centers[jersey_idx]
-    return (int(h), int(s), int(v))
+    hist = cv2.calcHist(
+        [hsv_crop], [0, 1], None,
+        [h_bins, s_bins], [0, 180, 0, 256],
+    )
+    hist = hist.flatten().astype(np.float32)
+    total = hist.sum()
+    if total > 0:
+        hist /= total
+    return hist
 
 
 def classify_teams(jersey_colors: list[tuple[int, int, int]]) -> list[int]:
