@@ -130,6 +130,7 @@ def annotate_frame(
     frame: np.ndarray,
     detections: list[dict],
     team_labels: list[int],
+    smoothed_counts: tuple[int, int] | None = None,
 ) -> np.ndarray:
     """Draw bounding boxes and team player counts on a frame.
 
@@ -137,6 +138,7 @@ def annotate_frame(
         frame: BGR image
         detections: List of dicts with 'bbox' and 'confidence'
         team_labels: List of team labels (0 or 1), one per detection
+        smoothed_counts: Optional (team_a, team_b) smoothed counts for overlay
 
     Returns:
         Annotated copy of the frame.
@@ -152,8 +154,12 @@ def annotate_frame(
         cv2.putText(annotated, label, (x1, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
         team_counts[team] = team_counts.get(team, 0) + 1
 
-    # Overlay total counts at top of frame
-    count_text = f"Team 1: {team_counts[0]}  |  Team 2: {team_counts[1]}"
+    # Overlay smoothed counts if available, otherwise raw
+    if smoothed_counts is not None:
+        a, b = smoothed_counts
+    else:
+        a, b = team_counts[0], team_counts[1]
+    count_text = f"Team A: {a}  |  Team B: {b}"
     cv2.putText(annotated, count_text, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
 
     return annotated
