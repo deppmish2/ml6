@@ -90,34 +90,32 @@ def extract_jersey_histogram(
     return hist
 
 
-def classify_teams(jersey_colors: list[tuple[int, int, int]]) -> list[int]:
-    """Cluster jersey colors into 2 teams using K-means.
+def classify_teams(histograms: list[np.ndarray]) -> list[int]:
+    """Cluster jersey histograms into 2 teams using K-means.
+
+    The cluster with more members is assigned label 0 (Team A).
 
     Args:
-        jersey_colors: List of (H, S, V) tuples from extract_jersey_color.
+        histograms: List of normalized histogram arrays from extract_jersey_histogram.
 
     Returns:
-        List of team labels (0 or 1), one per input color.
+        List of team labels (0 or 1), one per input histogram.
     """
-    if len(jersey_colors) == 0:
+    if len(histograms) == 0:
         return []
-    if len(jersey_colors) == 1:
+    if len(histograms) == 1:
         return [0]
 
-    colors_array = np.array(jersey_colors, dtype=np.float32)
-
-    # Hue is circular (0-180 in OpenCV). Convert to sin/cos to handle wraparound.
-    hue_rad = colors_array[:, 0] * np.pi / 90  # 0-180 -> 0-2*pi
-    features = np.column_stack([
-        np.sin(hue_rad),
-        np.cos(hue_rad),
-        colors_array[:, 1] / 255.0,  # normalize saturation
-        colors_array[:, 2] / 255.0,  # normalize value
-    ])
-
-    k = min(2, len(jersey_colors))
+    features = np.array(histograms, dtype=np.float32)
+    k = min(2, len(histograms))
     kmeans = KMeans(n_clusters=k, random_state=42, n_init=10)
     labels = kmeans.fit_predict(features)
+
+    # Ensure majority cluster is label 0 (Team A)
+    counts = np.bincount(labels, minlength=2)
+    if counts[1] > counts[0]:
+        labels = 1 - labels
+
     return labels.tolist()
 
 

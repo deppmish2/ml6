@@ -59,20 +59,18 @@ def test_extract_jersey_histogram_empty_crop():
 
 
 def test_classify_teams_returns_two_groups():
-    """classify_teams should split jersey colors into exactly 2 teams."""
-    # Simulate jersey colors: 5 red-ish, 5 blue-ish
-    jersey_colors = [
-        (0, 200, 200), (2, 190, 210), (178, 195, 205),  # red-ish (H near 0/180)
-        (5, 210, 190), (175, 200, 200),                   # red-ish
-        (120, 200, 200), (118, 190, 210), (122, 195, 205),  # blue-ish
-        (115, 210, 190), (125, 200, 200),                    # blue-ish
-    ]
-    labels = classify_teams(jersey_colors)
+    """classify_teams should split histogram features into exactly 2 teams."""
+    red_hist = np.zeros(128, dtype=np.float32)
+    red_hist[0] = 1.0
+
+    blue_hist = np.zeros(128, dtype=np.float32)
+    blue_hist[64] = 1.0
+
+    histograms = [red_hist] * 5 + [blue_hist] * 5
+    labels = classify_teams(histograms)
     assert len(labels) == 10
-    # Should have exactly 2 unique labels
     unique_labels = set(labels)
     assert len(unique_labels) == 2
-    # All red-ish should be same team, all blue-ish same team
     red_labels = set(labels[:5])
     blue_labels = set(labels[5:])
     assert len(red_labels) == 1
@@ -82,11 +80,26 @@ def test_classify_teams_returns_two_groups():
 
 def test_classify_teams_handles_few_detections():
     """classify_teams should handle edge case of fewer than 2 detections."""
-    labels = classify_teams([(120, 200, 200)])
+    single_hist = np.zeros(128, dtype=np.float32)
+    single_hist[0] = 1.0
+    labels = classify_teams([single_hist])
     assert labels == [0]
 
     labels = classify_teams([])
     assert labels == []
+
+
+def test_classify_teams_majority_is_team_a():
+    """classify_teams should assign the majority cluster as team 0 (Team A)."""
+    red_hist = np.zeros(128, dtype=np.float32)
+    red_hist[0] = 1.0
+    blue_hist = np.zeros(128, dtype=np.float32)
+    blue_hist[64] = 1.0
+    # 7 red, 3 blue — red should be team 0
+    histograms = [red_hist] * 7 + [blue_hist] * 3
+    labels = classify_teams(histograms)
+    red_label = labels[0]
+    assert red_label == 0  # majority cluster is Team A
 
 
 def test_detect_players_filters_small_boxes():
