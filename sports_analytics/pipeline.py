@@ -10,12 +10,17 @@ _model = None
 def _get_model():
     global _model
     if _model is None:
-        _model = YOLO("yolov8n.pt")  # nano model, auto-downloads on first use
+        _model = YOLO("yolov8s.pt")  # small model for better accuracy
     return _model
 
 
-def detect_players(frame: np.ndarray, conf_threshold: float = 0.5) -> list[dict]:
-    """Detect persons in a frame using YOLOv8.
+def detect_players(
+    frame: np.ndarray,
+    conf_threshold: float = 0.55,
+    min_height: int = 30,
+    aspect_ratio_range: tuple[float, float] = (0.15, 0.7),
+) -> list[dict]:
+    """Detect players in a frame using YOLOv8 with filtering.
 
     Returns list of dicts with keys:
         - bbox: (x1, y1, x2, y2) as ints
@@ -27,12 +32,21 @@ def detect_players(frame: np.ndarray, conf_threshold: float = 0.5) -> list[dict]
     for box in results.boxes:
         cls = int(box.cls[0])
         conf = float(box.conf[0])
-        if cls == 0 and conf >= conf_threshold:  # class 0 = person
-            x1, y1, x2, y2 = box.xyxy[0].tolist()
-            detections.append({
-                "bbox": (int(x1), int(y1), int(x2), int(y2)),
-                "confidence": conf,
-            })
+        if cls != 0 or conf < conf_threshold:
+            continue
+        x1, y1, x2, y2 = box.xyxy[0].tolist()
+        x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
+        h = y2 - y1
+        w = x2 - x1
+        if h < min_height:
+            continue
+        ratio = w / h if h > 0 else 0
+        if ratio < aspect_ratio_range[0] or ratio > aspect_ratio_range[1]:
+            continue
+        detections.append({
+            "bbox": (x1, y1, x2, y2),
+            "confidence": conf,
+        })
     return detections
 
 

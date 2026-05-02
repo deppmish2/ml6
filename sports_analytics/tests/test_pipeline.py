@@ -84,6 +84,28 @@ def test_classify_teams_handles_few_detections():
     assert labels == []
 
 
+def test_detect_players_filters_small_boxes():
+    """detect_players should filter out detections with height < 30px."""
+    frame = np.random.randint(0, 255, (480, 640, 3), dtype=np.uint8)
+    results = detect_players(frame)
+    for det in results:
+        x1, y1, x2, y2 = det["bbox"]
+        assert (y2 - y1) >= 30, f"Detection too small: height={y2 - y1}"
+
+
+def test_detect_players_filters_bad_aspect_ratio():
+    """detect_players should filter out detections with width/height outside 0.15-0.7."""
+    frame = np.random.randint(0, 255, (480, 640, 3), dtype=np.uint8)
+    results = detect_players(frame)
+    for det in results:
+        x1, y1, x2, y2 = det["bbox"]
+        w = x2 - x1
+        h = y2 - y1
+        if h > 0:
+            ratio = w / h
+            assert 0.15 <= ratio <= 0.7, f"Bad aspect ratio: {ratio:.2f}"
+
+
 def test_annotate_frame_returns_modified_frame():
     """annotate_frame should return a frame with annotations drawn on it."""
     frame = np.zeros((480, 640, 3), dtype=np.uint8)
