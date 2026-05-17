@@ -93,16 +93,17 @@ def run_pipeline(input_path: str, output_dir: str) -> None:
     # Collect raw counts first for smoothing
     raw_team_a = []
     raw_team_b = []
+    raw_other = []
     for frame_idx, (frame_num, detections, _) in enumerate(frame_data):
         team_labels = frame_team_labels[frame_idx]
-        team_a = sum(1 for t in team_labels if t == 0)
-        team_b = sum(1 for t in team_labels if t == 1)
-        raw_team_a.append(team_a)
-        raw_team_b.append(team_b)
+        raw_team_a.append(sum(1 for t in team_labels if t == 0))
+        raw_team_b.append(sum(1 for t in team_labels if t == 1))
+        raw_other.append(sum(1 for t in team_labels if t == 2))
 
     # Apply temporal smoothing
     smoothed_a = smooth_counts(raw_team_a, window=5)
     smoothed_b = smooth_counts(raw_team_b, window=5)
+    smoothed_o = smooth_counts(raw_other, window=5)
 
     csv_rows = []
     for frame_idx, (frame_num, detections, _) in enumerate(frame_data):
@@ -113,20 +114,24 @@ def run_pipeline(input_path: str, output_dir: str) -> None:
         team_labels = frame_team_labels[frame_idx]
         annotated = annotate_frame(
             frame, detections, team_labels,
-            smoothed_counts=(smoothed_a[frame_idx], smoothed_b[frame_idx]),
+            smoothed_counts=(smoothed_a[frame_idx], smoothed_b[frame_idx], smoothed_o[frame_idx]),
         )
         writer.write(annotated)
 
         timestamp = frame_num / fps if fps > 0 else 0.0
+        raw_total = raw_team_a[frame_idx] + raw_team_b[frame_idx]
+        smoothed_total = smoothed_a[frame_idx] + smoothed_b[frame_idx]
         csv_rows.append({
             "frame_number": frame_num,
             "timestamp": f"{timestamp:.2f}",
             "team_a_count": raw_team_a[frame_idx],
             "team_b_count": raw_team_b[frame_idx],
-            "total_players": raw_team_a[frame_idx] + raw_team_b[frame_idx],
+            "other_count": raw_other[frame_idx],
+            "total_players": raw_total,
             "team_a_smoothed": smoothed_a[frame_idx],
             "team_b_smoothed": smoothed_b[frame_idx],
-            "total_smoothed": smoothed_a[frame_idx] + smoothed_b[frame_idx],
+            "other_smoothed": smoothed_o[frame_idx],
+            "total_smoothed": smoothed_total,
         })
 
     cap.release()
@@ -135,8 +140,8 @@ def run_pipeline(input_path: str, output_dir: str) -> None:
     # Write CSV
     fieldnames = [
         "frame_number", "timestamp",
-        "team_a_count", "team_b_count", "total_players",
-        "team_a_smoothed", "team_b_smoothed", "total_smoothed",
+        "team_a_count", "team_b_count", "other_count", "total_players",
+        "team_a_smoothed", "team_b_smoothed", "other_smoothed", "total_smoothed",
     ]
     with open(csv_out_path, "w", newline="") as f:
         csv_writer = csv.DictWriter(f, fieldnames=fieldnames)

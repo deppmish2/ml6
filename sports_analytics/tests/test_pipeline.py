@@ -3,6 +3,7 @@ from sports_analytics.pipeline import detect_players
 from sports_analytics.pipeline import extract_jersey_histogram
 from sports_analytics.pipeline import classify_teams
 from sports_analytics.pipeline import annotate_frame
+from sports_analytics.pipeline import build_pitch_mask, _foot_is_on_pitch
 
 
 def test_detect_players_returns_list_of_dicts():
@@ -29,7 +30,8 @@ def test_detect_players_returns_list_on_blank_frame():
 def test_extract_jersey_histogram_returns_normalized_array():
     """extract_jersey_histogram should return a 128-dim normalized array."""
     frame = np.zeros((200, 100, 3), dtype=np.uint8)
-    frame[0:80, :] = [255, 0, 0]  # blue jersey in upper region
+    # Central torso strip is rows 50-110, cols 30-70.
+    frame[40:120, 25:75] = [255, 0, 0]  # blue jersey covering the torso strip
     bbox = (0, 0, 100, 200)
     hist = extract_jersey_histogram(frame, bbox)
     assert isinstance(hist, np.ndarray)
@@ -37,16 +39,28 @@ def test_extract_jersey_histogram_returns_normalized_array():
     assert abs(hist.sum() - 1.0) < 1e-5  # normalized
 
 
-def test_extract_jersey_histogram_uses_upper_40_percent():
-    """extract_jersey_histogram should only analyze the upper 40% of the bbox."""
+def test_extract_jersey_histogram_uses_central_torso():
+    """Pixels outside the central torso strip must not dominate the histogram."""
     frame = np.zeros((200, 100, 3), dtype=np.uint8)
-    # Upper 40% (0-80): red (BGR: 0, 0, 255)
-    frame[0:80, :] = [0, 0, 255]
-    # Lower 60% (80-200): green (BGR: 0, 255, 0)
-    frame[80:200, :] = [0, 255, 0]
+    # Torso strip (rows 50-110, cols 30-70): red
+    frame[50:110, 30:70] = [0, 0, 255]
+    # Head region (rows 0-49): bright green – should be ignored
+    frame[0:49, :] = [0, 255, 0]
+    # Legs (rows 111-199): bright green – should be ignored
+    frame[111:200, :] = [0, 255, 0]
     bbox = (0, 0, 100, 200)
     hist = extract_jersey_histogram(frame, bbox)
     assert hist.sum() > 0
+
+
+def test_extract_jersey_histogram_masks_grass():
+    """Pure grass-coloured crop should produce a near-empty histogram."""
+    frame = np.zeros((200, 100, 3), dtype=np.uint8)
+    frame[:] = [50, 180, 50]  # solid pitch green
+    bbox = (0, 0, 100, 200)
+    hist = extract_jersey_histogram(frame, bbox)
+    # All grass pixels masked → histogram sum is 0
+    assert hist.sum() == 0.0
 
 
 def test_extract_jersey_histogram_empty_crop():
@@ -58,48 +72,61 @@ def test_extract_jersey_histogram_empty_crop():
     assert hist.sum() == 0.0
 
 
-def test_classify_teams_returns_two_groups():
-    """classify_teams should split histogram features into exactly 2 teams."""
-    red_hist = np.zeros(128, dtype=np.float32)
-    red_hist[0] = 1.0
+def test_classify_teams_returns_three_groups():
+    """classify_teams should split three distinct histograms into 3 ranked labels."""
+    red = np.zeros(128, dtype=np.float32); red[0] = 1.0
+    blue = np.zeros(128, dtype=np.float32); blue[64] = 1.0
+    yellow = np.zeros(128, dtype=np.float32); yellow[32] = 1.0
 
-    blue_hist = np.zeros(128, dtype=np.float32)
-    blue_hist[64] = 1.0
-
-    histograms = [red_hist] * 5 + [blue_hist] * 5
+    histograms = [red] * 6 + [blue] * 4 + [yellow] * 2
     labels = classify_teams(histograms)
-    assert len(labels) == 10
-    unique_labels = set(labels)
-    assert len(unique_labels) == 2
-    red_labels = set(labels[:5])
-    blue_labels = set(labels[5:])
-    assert len(red_labels) == 1
-    assert len(blue_labels) == 1
-    assert red_labels != blue_labels
+    assert len(labels) == 12
+    assert set(labels) == {0, 1, 2}
+    # Largest cluster (red) -> 0, then blue -> 1, then yellow -> 2
+    assert set(labels[:6]) == {0}
+    assert set(labels[6:10]) == {1}
+    assert set(labels[10:]) == {2}
 
 
 def test_classify_teams_handles_few_detections():
-    """classify_teams should handle edge case of fewer than 2 detections."""
-    single_hist = np.zeros(128, dtype=np.float32)
-    single_hist[0] = 1.0
-    labels = classify_teams([single_hist])
-    assert labels == [0]
-
-    labels = classify_teams([])
-    assert labels == []
+    """classify_teams should handle edge cases of <3 detections."""
+    single_hist = np.zeros(128, dtype=np.float32); single_hist[0] = 1.0
+    assert classify_teams([single_hist]) == [0]
+    assert classify_teams([]) == []
+    # With 2 detections k drops to 2 automatically
+    other = np.zeros(128, dtype=np.float32); other[64] = 1.0
+    labels = classify_teams([single_hist, other])
+    assert sorted(labels) == [0, 1]
 
 
 def test_classify_teams_majority_is_team_a():
-    """classify_teams should assign the majority cluster as team 0 (Team A)."""
-    red_hist = np.zeros(128, dtype=np.float32)
-    red_hist[0] = 1.0
-    blue_hist = np.zeros(128, dtype=np.float32)
-    blue_hist[64] = 1.0
-    # 7 red, 3 blue — red should be team 0
-    histograms = [red_hist] * 7 + [blue_hist] * 3
+    """The largest cluster gets label 0 even with k=3."""
+    red = np.zeros(128, dtype=np.float32); red[0] = 1.0
+    blue = np.zeros(128, dtype=np.float32); blue[64] = 1.0
+    yellow = np.zeros(128, dtype=np.float32); yellow[32] = 1.0
+    histograms = [red] * 7 + [blue] * 3 + [yellow] * 1
     labels = classify_teams(histograms)
-    red_label = labels[0]
-    assert red_label == 0  # majority cluster is Team A
+    assert labels[0] == 0   # majority -> Team A
+    # The smallest cluster (yellow, 1 element) -> 2
+    assert labels[-1] == 2
+
+
+def test_foot_is_on_pitch_accepts_grass_below_feet():
+    """A bbox whose foot is on green should pass the field-of-play check."""
+    frame = np.zeros((200, 200, 3), dtype=np.uint8)
+    frame[150:, :] = [50, 180, 50]  # pitch occupies bottom rows
+    mask = build_pitch_mask(frame)
+    # bbox ends at y=160, well inside the grass band
+    assert _foot_is_on_pitch(mask, (50, 80, 120, 160)) is True
+
+
+def test_foot_is_on_pitch_rejects_off_pitch_detections():
+    """Spectator-style boxes above the horizon must be rejected."""
+    frame = np.zeros((200, 200, 3), dtype=np.uint8)
+    frame[150:, :] = [50, 180, 50]
+    mask = build_pitch_mask(frame)
+    # bbox high in the frame (rows 10..90) with no green below the feet
+    assert _foot_is_on_pitch(mask, (50, 10, 120, 90)) is False
 
 
 def test_detect_players_filters_small_boxes():
