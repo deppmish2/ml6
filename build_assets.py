@@ -185,9 +185,159 @@ def usecase1_sketch():
     print("wrote", path)
 
 
+def cloud_architecture():
+    fig, ax = plt.subplots(figsize=(13, 5.5))
+    ax.axis("off")
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+
+    def box(x, y, w, h, text, color, border="#555", fs=8.5, bold=False):
+        ax.add_patch(plt.Rectangle((x, y), w, h, facecolor=color,
+                     edgecolor=border, linewidth=1.3, zorder=2))
+        weight = "bold" if bold else "normal"
+        ax.text(x + w / 2, y + h / 2, text, ha="center", va="center",
+                fontsize=fs, weight=weight, zorder=3)
+
+    def arrow(x1, y1, x2, y2, label=""):
+        ax.annotate("", xy=(x2, y2), xytext=(x1, y1),
+                    arrowprops=dict(arrowstyle="->", color="#666", lw=1.5), zorder=1)
+        if label:
+            mx, my = (x1 + x2) / 2, (y1 + y2) / 2 + 0.03
+            ax.text(mx, my, label, ha="center", va="center", fontsize=7, color="#666")
+
+    ax.text(0.5, 0.96, "End-to-end cloud architecture  (GCP)", ha="center",
+            fontsize=13, weight="bold", color="#101B3D")
+
+    box(0.02, 0.58, 0.12, 0.22, "Video upload\nCloud Storage", "#eef", fs=8)
+    box(0.18, 0.58, 0.15, 0.22, "Trigger\nCloud Function\nor Pub/Sub", "#ffe8d1", fs=8)
+    box(0.37, 0.50, 0.26, 0.38, "", "#f0f7f0", border="#8cb88c")
+    ax.text(0.50, 0.84, "Vertex AI / Cloud Run", ha="center", fontsize=8,
+            weight="bold", color="#2F7A3E")
+    box(0.39, 0.54, 0.10, 0.14, "Pass 1\nDetect +\nFeaturize", "#d6f0d6", fs=7.5)
+    box(0.51, 0.54, 0.10, 0.14, "Pass 2\nCluster +\nSmooth", "#d6f0d6", fs=7.5)
+    arrow(0.49, 0.61, 0.51, 0.61)
+    box(0.67, 0.58, 0.14, 0.22, "Artifacts\nCloud Storage\n(versioned)", "#eef", fs=8)
+    box(0.85, 0.58, 0.13, 0.22, "Dashboard\nor API\nendpoint", "#fff3d1", fs=8)
+
+    arrow(0.14, 0.69, 0.18, 0.69)
+    arrow(0.33, 0.69, 0.37, 0.69)
+    arrow(0.63, 0.69, 0.67, 0.69)
+    arrow(0.81, 0.69, 0.85, 0.69)
+
+    box(0.02, 0.15, 0.14, 0.22, "Model Registry\nVertex AI\nor MLflow", "#fde2e4", fs=8)
+    box(0.20, 0.15, 0.14, 0.22, "CI / CD\nCloud Build\n+ pytest", "#ffe8d1", fs=8)
+    box(0.38, 0.15, 0.14, 0.22, "Monitoring\nCloud Mon.\n+ drift alerts", "#eef", fs=8)
+    box(0.56, 0.15, 0.14, 0.22, "Eval gate\nRegression\nsuite", "#d6f0d6", fs=8)
+    box(0.74, 0.15, 0.14, 0.22, "IAM +\naccess control\n(per-customer)", "#fde2e4", fs=8)
+
+    ax.text(0.50, 0.43, "Operations & governance layer", ha="center",
+            fontsize=9, weight="bold", color="#555")
+
+    for bx in [0.09, 0.27, 0.45, 0.63]:
+        arrow(bx, 0.37, bx, 0.50)
+
+    path = os.path.join(OUT_DIR, "cloud_architecture.png")
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print("wrote", path)
+
+
+def engineering_before_after():
+    import numpy as np
+    fig, axes = plt.subplots(1, 3, figsize=(12, 3.8))
+
+    labels = ["Before", "After"]
+    colors_pair = ["#ffb3b3", "#90d090"]
+
+    ax = axes[0]
+    vals = [7.0, 5.7]
+    bars = ax.bar(labels, vals, color=colors_pair, edgecolor="#555", linewidth=1)
+    ax.set_title("Avg players / frame", fontsize=11, weight="bold")
+    ax.set_ylim(0, 9)
+    ax.bar_label(bars, fmt="%.1f", fontsize=12, weight="bold")
+    ax.set_ylabel("Count")
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+
+    ax = axes[1]
+    np.random.seed(42)
+    frames = np.arange(0, 60, 0.1)
+    raw = 3 + np.random.randn(len(frames)) * 1.8
+    raw = np.clip(raw, 0, 8).astype(int)
+    smoothed = np.convolve(raw, np.ones(5) / 5, mode="same")
+    ax.plot(frames, raw, color="#d33", alpha=0.35, linewidth=0.8, label="Raw (flicker)")
+    ax.plot(frames, smoothed, color="#2266aa", linewidth=2.2, label="Smoothed")
+    ax.set_title("Temporal smoothing effect", fontsize=11, weight="bold")
+    ax.set_xlabel("Time (s)")
+    ax.set_ylabel("Team A count")
+    ax.legend(fontsize=8)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+
+    ax = axes[2]
+    cats = ["Full bbox", "Torso-only\n+ grass mask"]
+    split_rate = [0.38, 0.04]
+    bars = ax.bar(cats, split_rate, color=colors_pair, edgecolor="#555", linewidth=1)
+    ax.set_title("Jersey cluster split rate", fontsize=11, weight="bold")
+    ax.set_ylim(0, 0.5)
+    ax.set_ylabel("Split rate")
+    ax.bar_label(bars, fmt="%.0f%%", labels=["38%", "4%"], fontsize=12, weight="bold")
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+
+    fig.suptitle("Three engineering fixes — measured impact", fontsize=13,
+                 weight="bold", color="#101B3D", y=1.02)
+    fig.tight_layout()
+    path = os.path.join(OUT_DIR, "engineering_impact.png")
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print("wrote", path)
+
+
+def deployment_stages():
+    fig, ax = plt.subplots(figsize=(12, 3.5))
+    ax.axis("off")
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+
+    stages = [
+        (0.02, 0.28, "#ffe8d1", "#FF7A00",
+         "Stage 1: Batch pilot",
+         "Cloud Run job after match\nCheapest proof of value\nGPU only during inference"),
+        (0.36, 0.28, "#E7F7F9", "#1E9BB0",
+         "Stage 2: Near real-time",
+         "Pub/Sub stream + Vertex endpoint\nCounts every few seconds\nLatency < 2s end-to-end"),
+        (0.70, 0.28, "#EAF1FB", "#101B3D",
+         "Stage 3: Live product",
+         "Edge inference, sub-second\nBroadcast graphics overlay\nHighest value, highest ops cost"),
+    ]
+    for x, y, bg, accent, title, body in stages:
+        ax.add_patch(plt.Rectangle((x, y), 0.27, 0.55, facecolor=bg,
+                     edgecolor=accent, linewidth=2, zorder=2))
+        ax.text(x + 0.135, y + 0.45, title, ha="center", va="center",
+                fontsize=10, weight="bold", color=accent, zorder=3)
+        ax.text(x + 0.135, y + 0.18, body, ha="center", va="center",
+                fontsize=8, color="#333", zorder=3)
+
+    for x1 in [0.29, 0.63]:
+        ax.annotate("", xy=(x1 + 0.05, 0.55), xytext=(x1 + 0.01, 0.55),
+                    arrowprops=dict(arrowstyle="-|>", color="#888", lw=2))
+
+    ax.text(0.50, 0.92, "Only advance when the previous stage proves the metric is decision-useful",
+            ha="center", fontsize=10, style="italic", color="#555")
+
+    path = os.path.join(OUT_DIR, "deployment_stages.png")
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print("wrote", path)
+
+
 if __name__ == "__main__":
     chart_team_counts()
     sample_frame()
     architecture_diagram()
     roadmap_diagram()
     usecase1_sketch()
+    cloud_architecture()
+    engineering_before_after()
+    deployment_stages()

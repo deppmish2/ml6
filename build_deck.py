@@ -1,10 +1,4 @@
-"""Build ml6_challenge_presentation.pptx.
-
-This version is optimized for the ML6 interview brief:
-- show AI/ML thinking across both use cases
-- demonstrate software/cloud and product judgment
-- keep the narrative client-facing and easy to present in 25 minutes
-"""
+"""Build a clean, interview-ready ML6 challenge presentation."""
 
 from pathlib import Path
 from shutil import move
@@ -29,15 +23,10 @@ LIGHT_BG = RGBColor(0xF6, 0xF7, 0xFB)
 WHITE = RGBColor(0xFF, 0xFF, 0xFF)
 GREY = RGBColor(0x55, 0x5B, 0x70)
 MUTED = RGBColor(0x7B, 0x84, 0x9B)
-BORDER = RGBColor(0xD7, 0xDE, 0xEC)
 SOFT_BLUE = RGBColor(0xEA, 0xF1, 0xFB)
 SOFT_ORANGE = RGBColor(0xFF, 0xEF, 0xE1)
-SOFT_GREEN = RGBColor(0xE8, 0xF5, 0xEC)
 SOFT_TEAL = RGBColor(0xE7, 0xF7, 0xF9)
-SOFT_RED = RGBColor(0xFB, 0xE8, 0xE9)
 SOFT_YELLOW = RGBColor(0xFE, 0xF6, 0xD9)
-CODE_BG = RGBColor(0x18, 0x21, 0x35)
-CODE_FG = RGBColor(0xE8, 0xEE, 0xF7)
 
 PML_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
 
@@ -51,16 +40,10 @@ def asset_path(name: str) -> str:
 
 
 def fix_keynote_slide_size_metadata(pptx_path: Path) -> None:
-    """Make a python-pptx output importable in Keynote on macOS.
+    """Make python-pptx output importable in Keynote on macOS.
 
-    Two fixes:
-    1. Align `<p:sldSz type=...>` with the actual cx/cy. python-pptx leaves the
-       type at `screen4x3` even when width/height encode 16:9. PowerPoint
-       tolerates the mismatch; Keynote rejects the file as invalid.
-    2. Strip the printerSettings part. python-pptx's default template ships a
-       binary `ppt/printerSettings/printerSettings1.bin` and a `Default
-       Extension="bin"` content-type entry. Keynote rejects files referencing
-       this opaque binary part it doesn't understand.
+    Fixes: slide-size type mismatch, printerSettings binary part,
+    and missing notesMasterIdLst element.
     """
     import re
 
@@ -128,9 +111,7 @@ def fix_keynote_slide_size_metadata(pptx_path: Path) -> None:
                 elif name == "ppt/_rels/presentation.xml.rels":
                     text = source_zip.read(name).decode("utf-8")
                     text = re.sub(
-                        r'<Relationship[^>]*printerSettings[^>]*/>',
-                        "",
-                        text,
+                        r'<Relationship[^>]*printerSettings[^>]*/>', "", text
                     )
                     payload = text.encode("utf-8")
                 else:
@@ -138,21 +119,6 @@ def fix_keynote_slide_size_metadata(pptx_path: Path) -> None:
                 target_zip.writestr(zip_info, payload)
 
     move(tmp_path, pptx_path)
-
-
-def add_footer(slide, page_num: int, total: int, prs):
-    left = Inches(0.3)
-    top = prs.slide_height - Inches(0.38)
-    width = prs.slide_width - Inches(0.6)
-    height = Inches(0.22)
-    box = slide.shapes.add_textbox(left, top, width, height)
-    tf = box.text_frame
-    tf.margin_left = tf.margin_right = 0
-    p = tf.paragraphs[0]
-    run = p.add_run()
-    run.text = f"ML6 Senior ML Engineer Challenge | {page_num}/{total}"
-    run.font.size = Pt(9)
-    run.font.color.rgb = GREY
 
 
 def fill_background(slide, color, prs):
@@ -164,7 +130,12 @@ def fill_background(slide, color, prs):
     bg.line.fill.background()
     slide.shapes._spTree.remove(bg._element)
     slide.shapes._spTree.insert(2, bg._element)
-    return bg
+
+
+def blank_slide(prs, bg=WHITE):
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    fill_background(slide, bg, prs)
+    return slide
 
 
 def add_title(slide, text, prs, color=DARK, size=30, top=Inches(0.35)):
@@ -179,7 +150,6 @@ def add_title(slide, text, prs, color=DARK, size=30, top=Inches(0.35)):
     run.font.size = Pt(size)
     run.font.bold = True
     run.font.color.rgb = color
-    return box
 
 
 def add_accent_bar(slide, prs):
@@ -189,7 +159,6 @@ def add_accent_bar(slide, prs):
     bar.fill.solid()
     bar.fill.fore_color.rgb = ACCENT
     bar.line.fill.background()
-    return bar
 
 
 def add_text(
@@ -216,93 +185,6 @@ def add_text(
     run.font.size = Pt(size)
     run.font.color.rgb = color
     run.font.bold = bold
-    return box
-
-
-def add_bullets(
-    slide,
-    items,
-    prs,
-    left=Inches(0.55),
-    top=Inches(1.3),
-    width=None,
-    height=None,
-    size=16,
-    color=DARK,
-    line_spacing=1.15,
-):
-    if width is None:
-        width = prs.slide_width - Inches(1.1)
-    if height is None:
-        height = prs.slide_height - top - Inches(0.6)
-    box = slide.shapes.add_textbox(left, top, width, height)
-    tf = box.text_frame
-    tf.word_wrap = True
-    tf.margin_left = tf.margin_top = 0
-    for i, item in enumerate(items):
-        if isinstance(item, tuple):
-            level, text = item
-        else:
-            level, text = 0, item
-        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
-        p.level = level
-        p.line_spacing = line_spacing
-        prefix = "- " if level == 0 else "  * "
-        run = p.add_run()
-        run.text = prefix + text
-        run.font.size = Pt(size - level * 1.5)
-        run.font.color.rgb = color if level == 0 else GREY
-    return box
-
-
-def add_code(slide, code, left, top, width, height, size=11):
-    bg = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, left, top, width, height)
-    bg.fill.solid()
-    bg.fill.fore_color.rgb = CODE_BG
-    bg.line.fill.background()
-    box = slide.shapes.add_textbox(
-        left + Inches(0.15), top + Inches(0.1), width - Inches(0.3), height - Inches(0.2)
-    )
-    tf = box.text_frame
-    tf.word_wrap = True
-    tf.margin_left = tf.margin_top = 0
-    for i, ln in enumerate(code.split("\n")):
-        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
-        p.line_spacing = 1.0
-        run = p.add_run()
-        run.text = ln if ln else " "
-        run.font.name = "Menlo"
-        run.font.size = Pt(size)
-        run.font.color.rgb = CODE_FG
-    return bg
-
-
-def add_callout(slide, text, left, top, width, height, color=TEAL):
-    rect = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, left, top, width, height)
-    rect.fill.solid()
-    rect.fill.fore_color.rgb = color
-    rect.line.fill.background()
-    tf = rect.text_frame
-    tf.word_wrap = True
-    tf.margin_left = Inches(0.15)
-    tf.margin_right = Inches(0.15)
-    tf.margin_top = Inches(0.08)
-    p = tf.paragraphs[0]
-    run = p.add_run()
-    run.text = text
-    run.font.size = Pt(12)
-    run.font.bold = True
-    run.font.color.rgb = WHITE
-    return rect
-
-
-def add_image(slide, path, left, top, width=None, height=None):
-    if width is not None and height is not None:
-        slide.shapes.add_picture(path, left, top, width=width, height=height)
-    elif width is not None:
-        slide.shapes.add_picture(path, left, top, width=width)
-    else:
-        slide.shapes.add_picture(path, left, top)
 
 
 def add_card(
@@ -327,6 +209,7 @@ def add_card(
     rect.line.width = Pt(1.4)
     if title_color is None:
         title_color = accent
+
     add_text(
         slide,
         title,
@@ -338,8 +221,6 @@ def add_card(
         color=title_color,
         bold=True,
     )
-    if not lines:
-        return rect
 
     box = slide.shapes.add_textbox(
         left + Inches(0.2),
@@ -350,20 +231,13 @@ def add_card(
     tf = box.text_frame
     tf.word_wrap = True
     tf.margin_left = tf.margin_top = 0
-    for i, item in enumerate(lines):
-        if isinstance(item, tuple):
-            level, text = item
-        else:
-            level, text = 0, item
+    for i, text in enumerate(lines):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
-        p.level = level
         p.line_spacing = 1.08
-        prefix = "- " if level == 0 else "  * "
         run = p.add_run()
-        run.text = prefix + text
-        run.font.size = Pt(body_size - level)
-        run.font.color.rgb = body_color if level == 0 else GREY
-    return rect
+        run.text = f"- {text}"
+        run.font.size = Pt(body_size)
+        run.font.color.rgb = body_color
 
 
 def add_metric_card(slide, left, top, width, height, value, label, accent=ACCENT, fill=WHITE):
@@ -395,23 +269,58 @@ def add_metric_card(slide, left, top, width, height, value, label, accent=ACCENT
         color=GREY,
         align=PP_ALIGN.CENTER,
     )
-    return rect
 
 
-def blank_slide(prs, bg=WHITE):
-    layout = prs.slide_layouts[6]
-    slide = prs.slides.add_slide(layout)
-    fill_background(slide, bg, prs)
-    return slide
+def add_callout(slide, text, left, top, width, height, color=TEAL):
+    rect = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, left, top, width, height)
+    rect.fill.solid()
+    rect.fill.fore_color.rgb = color
+    rect.line.fill.background()
+    tf = rect.text_frame
+    tf.word_wrap = True
+    tf.margin_left = Inches(0.15)
+    tf.margin_right = Inches(0.15)
+    tf.margin_top = Inches(0.08)
+    p = tf.paragraphs[0]
+    run = p.add_run()
+    run.text = text
+    run.font.size = Pt(12)
+    run.font.bold = True
+    run.font.color.rgb = WHITE
+
+
+def add_image(slide, path, left, top, width=None, height=None):
+    kwargs = {}
+    if width is not None:
+        kwargs["width"] = width
+    if height is not None:
+        kwargs["height"] = height
+    slide.shapes.add_picture(path, left, top, **kwargs)
 
 
 def add_divider_slide(prs, kicker, headline, subline=""):
     slide = blank_slide(prs, bg=DARK)
-    add_text(slide, kicker, Inches(0.7), Inches(2.45), Inches(12), Inches(0.5), size=22, color=ACCENT, bold=True)
-    add_text(slide, headline, Inches(0.7), Inches(3.0), Inches(12), Inches(1.0), size=42, color=WHITE, bold=True)
+    add_text(slide, kicker, Inches(0.7), Inches(2.4), Inches(12), Inches(0.5), size=22, color=ACCENT, bold=True)
+    add_text(slide, headline, Inches(0.7), Inches(3.0), Inches(12), Inches(0.9), size=42, color=WHITE, bold=True)
     if subline:
-        add_text(slide, subline, Inches(0.7), Inches(4.25), Inches(12), Inches(0.45), size=17, color=WHITE)
+        add_text(slide, subline, Inches(0.7), Inches(4.15), Inches(12), Inches(0.5), size=17, color=WHITE)
     return slide
+
+
+def add_footer(slide, page_num: int, total: int, prs):
+    box = slide.shapes.add_textbox(
+        Inches(0.3),
+        prs.slide_height - Inches(0.38),
+        prs.slide_width - Inches(0.6),
+        Inches(0.22),
+    )
+    tf = box.text_frame
+    tf.margin_left = tf.margin_right = 0
+    p = tf.paragraphs[0]
+    run = p.add_run()
+    run.text = f"ML6 | {page_num}/{total}"
+    run.font.size = Pt(9)
+    run.font.color.rgb = GREY
 
 
 prs = Presentation()
@@ -420,369 +329,245 @@ prs.slide_height = Inches(7.5)
 
 slides_meta = []
 
-# Slide 1
+# 1. Title
 slide = blank_slide(prs, bg=DARK)
-add_text(slide, "ML6 Senior ML Engineer", Inches(0.7), Inches(1.5), Inches(12), Inches(0.7), size=44, color=ACCENT, bold=True)
-add_text(slide, "Challenge PoC + ML6 delivery framing", Inches(0.7), Inches(2.25), Inches(12), Inches(0.8), size=40, color=WHITE, bold=True)
+add_text(slide, "Sports Video Analytics", Inches(0.7), Inches(1.35), Inches(12), Inches(0.7), size=44, color=ACCENT, bold=True)
+add_text(slide, "Proof of Concept & Delivery Plan", Inches(0.7), Inches(2.1), Inches(12), Inches(0.8), size=42, color=WHITE, bold=True)
 add_text(
     slide,
-    "Chosen implementation: soccer video analytics. Structured to demonstrate ML depth, software judgment, and customer context.",
+    "AI-powered player detection and team analytics — from raw footage to decision-ready output.",
     Inches(0.7),
-    Inches(3.5),
+    Inches(3.25),
     Inches(11.6),
-    Inches(0.8),
-    size=18,
+    Inches(0.65),
+    size=20,
     color=WHITE,
 )
-bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.7), Inches(4.45), Inches(1.2), Inches(0.09))
+bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.7), Inches(4.2), Inches(1.25), Inches(0.09))
 bar.fill.solid()
 bar.fill.fore_color.rgb = ACCENT
 bar.line.fill.background()
-add_text(slide, "Deepak | Senior ML Engineer candidate", Inches(0.7), Inches(4.68), Inches(12), Inches(0.35), size=16, color=WHITE)
-add_text(slide, "May 17, 2026", Inches(0.7), Inches(5.1), Inches(12), Inches(0.3), size=13, color=MUTED)
+add_text(slide, "Deepak Mishra | ML6", Inches(0.7), Inches(4.5), Inches(12), Inches(0.35), size=17, color=WHITE)
+add_text(slide, "May 2026", Inches(0.7), Inches(4.92), Inches(12), Inches(0.3), size=13, color=MUTED)
 slides_meta.append("Title")
 
-# Slide 2
+# 2. Evaluation lenses
 slide = blank_slide(prs)
-add_title(slide, "Executive summary", prs)
-add_accent_bar(slide, prs)
+add_title(slide, "Our approach: four lenses on every engagement", prs, size=28)
+
 add_text(
     slide,
-    "One-slide conclusion.",
+    "A strong solution connects ML depth, production engineering, measurable business value, and clear communication.",
     Inches(0.55),
-    Inches(1.28),
+    Inches(1.24),
     Inches(12.1),
-    Inches(0.3),
+    Inches(0.42),
     size=13,
     color=GREY,
 )
 add_card(
     slide,
-    Inches(0.5),
-    Inches(1.68),
-    Inches(12.3),
-    Inches(0.92),
-    "Recommendation",
+    Inches(0.55),
+    Inches(1.92),
+    Inches(2.95),
+    Inches(2.0),
+    "AI / ML knowledge",
     [
-        "Implement Use case 2 for the demo. Position Use case 1 as the next higher-value project once data and expert time are available."
+        "Choose the right formulation for the data and supervision available.",
+        "Explain model choices, evaluation strategy, and known failure modes.",
+    ],
+    accent=ACCENT,
+    fill=SOFT_ORANGE,
+)
+add_card(
+    slide,
+    Inches(3.72),
+    Inches(1.92),
+    Inches(2.95),
+    Inches(2.0),
+    "Cloud / software",
+    [
+        "Show artifact generation, deployment shape, and monitoring logic.",
+        "Treat production constraints as part of the design, not an afterthought.",
+    ],
+    accent=TEAL,
+    fill=SOFT_TEAL,
+)
+add_card(
+    slide,
+    Inches(6.89),
+    Inches(1.92),
+    Inches(2.95),
+    Inches(2.0),
+    "Business insight",
+    [
+        "Tie each output to a workflow, stakeholder, and value hypothesis.",
+        "Sequence the rollout around the cheapest path to proof.",
+    ],
+    accent=DARK,
+    fill=SOFT_BLUE,
+    title_color=DARK,
+)
+add_card(
+    slide,
+    Inches(10.06),
+    Inches(1.92),
+    Inches(2.7),
+    Inches(2.0),
+    "Slides & delivery",
+    [
+        "Keep the story clear and structured for decision-makers.",
+        "Be explicit about what is proven and what still needs validation.",
+    ],
+    accent=ACCENT,
+    fill=SOFT_YELLOW,
+)
+add_card(
+    slide,
+    Inches(0.55),
+    Inches(4.38),
+    Inches(12.2),
+    Inches(1.55),
+    "How this presentation is structured",
+    [
+        "First, we compare both opportunities through the same lens and recommend a starting point.",
+        "Then we go deeper on the PoC: architecture, engineering decisions, deployment path, governance, risks, and a 12-week delivery roadmap.",
+    ],
+    accent=TEAL,
+    fill=SOFT_TEAL,
+    body_size=12,
+)
+slides_meta.append("Evaluation lenses")
+
+# 4. Use-case choice
+slide = blank_slide(prs)
+add_title(slide, "Two opportunities — we recommend starting with video analytics", prs, size=28)
+
+add_card(
+    slide,
+    Inches(0.55),
+    Inches(1.72),
+    Inches(5.95),
+    Inches(3.95),
+    "Sensor analytics",
+    [
+        "Commercially strong because root-cause suggestions can change maintenance action.",
+        "Best ML framing is semi-supervised clustering with expert feedback, not pure unsupervised grouping.",
+        "Requires domain expert validation to prove value — better suited as a follow-on engagement.",
+    ],
+    accent=DARK,
+    fill=SOFT_BLUE,
+    title_color=DARK,
+    body_size=12,
+)
+add_card(
+    slide,
+    Inches(6.8),
+    Inches(1.72),
+    Inches(5.95),
+    Inches(3.95),
+    "Video analytics",
+    [
+        "Immediate visual proof — the output can be inspected directly on the video.",
+        "Covers model choice, feature engineering, artifact generation, and deployment design in one PoC.",
+        "Fastest path to proving real customer value with measurable, inspectable results.",
     ],
     accent=ACCENT,
     fill=SOFT_ORANGE,
     title_color=ACCENT,
-    title_size=15,
-    body_size=13,
-)
-add_metric_card(slide, Inches(0.55), Inches(2.9), Inches(2.45), Inches(1.0), "Use case 2", "Chosen PoC", accent=ACCENT, fill=SOFT_ORANGE)
-add_metric_card(slide, Inches(3.2), Inches(2.9), Inches(2.45), Inches(1.0), "Batch first", "Deployment shape", accent=TEAL, fill=SOFT_TEAL)
-add_metric_card(slide, Inches(5.85), Inches(2.9), Inches(2.45), Inches(1.0), "Use case 1", "Project next", accent=DARK, fill=SOFT_BLUE)
-add_card(
-    slide,
-    Inches(0.5),
-    Inches(4.15),
-    Inches(4.0),
-    Inches(1.85),
-    "What is proven today",
-    [
-        "A visible end-to-end PoC with annotated video, CSV, and summary artifacts.",
-        "Engineering judgment improved the output on real failure cases.",
-    ],
-    accent=ACCENT,
-    fill=SOFT_ORANGE,
-    body_size=11,
-)
-add_card(
-    slide,
-    Inches(4.67),
-    Inches(4.15),
-    Inches(4.0),
-    Inches(1.85),
-    "What still needs pilot validation",
-    [
-        "Tracking, scene-cut handling, and stronger generalization across clips.",
-        "Proof that the metric is useful in a real customer workflow.",
-    ],
-    accent=TEAL,
-    fill=SOFT_TEAL,
-    body_size=11,
-)
-add_card(
-    slide,
-    Inches(8.83),
-    Inches(4.15),
-    Inches(4.0),
-    Inches(1.85),
-    "Next alignment points",
-    [
-        "Representative clips, one success metric, and agreement to validate value in batch before live inference.",
-    ],
-    accent=DARK,
-    fill=SOFT_BLUE,
-    title_color=DARK,
-    body_size=11,
-)
-add_callout(
-    slide,
-    "A strong ML6 PoC reduces technical risk and clarifies whether a real customer project should move forward.",
-    Inches(0.5),
-    Inches(6.18),
-    Inches(12.3),
-    Inches(0.55),
-    color=TEAL,
-)
-slides_meta.append("Executive summary")
-
-# Slide 3
-slide = blank_slide(prs)
-add_title(slide, "How ML6 reads any client problem: four lenses", prs)
-add_accent_bar(slide, prs)
-add_card(
-    slide,
-    Inches(0.5),
-    Inches(1.45),
-    Inches(6.05),
-    Inches(2.15),
-    "AI / ML lens",
-    [
-        "Choose formulations that match the supervision available, not the algorithm that sounds smartest.",
-        "Prefer measurable baselines and explicit failure modes over model novelty.",
-    ],
-    accent=TEAL,
-    fill=SOFT_TEAL,
-)
-add_card(
-    slide,
-    Inches(6.78),
-    Inches(1.45),
-    Inches(6.05),
-    Inches(2.15),
-    "Software / cloud lens",
-    [
-        "Ship reproducible artifacts, not notebook screenshots.",
-        "Make the serving shape, cost surface, and monitoring story legible early.",
-    ],
-    accent=DARK,
-    fill=SOFT_BLUE,
-    title_color=DARK,
-)
-add_card(
-    slide,
-    Inches(0.5),
-    Inches(3.95),
-    Inches(6.05),
-    Inches(2.15),
-    "Business lens",
-    [
-        "Tie each model to a stakeholder, an operational workflow, and a value hypothesis.",
-        "Separate a cool demo from something a customer team would actually use.",
-    ],
-    accent=ACCENT,
-    fill=SOFT_ORANGE,
-)
-add_card(
-    slide,
-    Inches(6.78),
-    Inches(3.95),
-    Inches(6.05),
-    Inches(2.15),
-    "Communication lens",
-    [
-        "Keep the story easy to present in 25 minutes.",
-        "Show why this PoC, why now, what is proven, and what still needs a pilot.",
-    ],
-    accent=RGBColor(0x2F, 0x7A, 0x3E),
-    fill=SOFT_GREEN,
-    title_color=RGBColor(0x2F, 0x7A, 0x3E),
-)
-add_text(
-    slide,
-    "The deck is organized to answer these four lenses explicitly.",
-    Inches(0.55),
-    Inches(6.45),
-    Inches(12.2),
-    Inches(0.25),
-    size=12,
-    color=GREY,
-)
-slides_meta.append("ML6 framing")
-
-# Slide 4
-slide = blank_slide(prs)
-add_title(slide, "Which use case should be implemented for the challenge?", prs)
-add_accent_bar(slide, prs)
-add_metric_card(slide, Inches(0.55), Inches(1.42), Inches(2.45), Inches(1.1), "Live demo", "Use case 2", accent=ACCENT, fill=SOFT_ORANGE)
-add_metric_card(slide, Inches(3.2), Inches(1.42), Inches(2.45), Inches(1.1), "Discovery", "Use case 1", accent=TEAL, fill=SOFT_TEAL)
-add_metric_card(slide, Inches(5.85), Inches(1.42), Inches(2.45), Inches(1.1), "Batch first", "Delivery shape", accent=DARK, fill=SOFT_BLUE)
-add_card(
-    slide,
-    Inches(0.55),
-    Inches(2.85),
-    Inches(5.95),
-    Inches(2.75),
-    "Use case 1 - Sensors",
-    [
-        "High upside when the customer needs interpretable failure reasons, not just anomaly alerts.",
-        "Weak labels mean the real challenge is the expert review loop and failure taxonomy.",
-        "Best handled as a semi-supervised learning problem with human-in-the-loop validation.",
-    ],
-    accent=TEAL,
-    fill=SOFT_TEAL,
-)
-add_card(
-    slide,
-    Inches(6.88),
-    Inches(2.85),
-    Inches(5.95),
-    Inches(2.75),
-    "Use case 2 - Soccer video",
-    [
-        "Immediate visual proof: people can see in seconds whether the output is useful.",
-        "Shows end-to-end ML6 skills: CV, feature design, evaluation, artifacts, and production shape.",
-        "Best choice for the challenge because it produces a concrete, testable PoC.",
-    ],
-    accent=ACCENT,
-    fill=SOFT_ORANGE,
-)
-add_callout(
-    slide,
-    "Decision: implement Use case 2 for the interview, then discuss Use case 1 as the next project where domain experts matter most.",
-    Inches(0.55),
-    Inches(6.1),
-    Inches(12.28),
-    Inches(0.55),
-    color=TEAL,
-)
-slides_meta.append("Prioritization")
-
-# Slide 5 - Solution overview (MECE)
-slide = blank_slide(prs)
-add_title(slide, "What an ML6 engagement delivers, end to end", prs)
-add_accent_bar(slide, prs)
-add_text(
-    slide,
-    "Five layers, each addressed explicitly in the deep dives that follow. Nothing important falls outside one of these buckets.",
-    Inches(0.55),
-    Inches(1.28),
-    Inches(12.1),
-    Inches(0.3),
-    size=13,
-    color=GREY,
-)
-solution_layers = [
-    ("Model", ["Detection, jersey embedding, team clustering, smoothing."], TEAL, SOFT_TEAL),
-    ("Evaluation", ["Holdout clips, regression suite, weekly analyst review."], ACCENT, SOFT_ORANGE),
-    ("Serving", ["Batch first, near real-time next, premium live last."], DARK, SOFT_BLUE),
-    ("Ops", ["Registry, versioned runs, drift alerts, on-call runbook."], RGBColor(0x2F, 0x7A, 0x3E), SOFT_GREEN),
-    ("Governance", ["Data rights, PII handling, responsible AI, audit trail."], RGBColor(0x9B, 0x2B, 0x2B), SOFT_RED),
-]
-for i, (layer_title, lines, accent, fill) in enumerate(solution_layers):
-    add_card(
-        slide,
-        Inches(0.5 + i * 2.49),
-        Inches(1.78),
-        Inches(2.4),
-        Inches(3.55),
-        layer_title + " layer",
-        lines,
-        accent=accent,
-        fill=fill,
-        title_color=accent,
-        body_size=11,
-        title_size=14,
-    )
-add_card(
-    slide,
-    Inches(0.5),
-    Inches(5.55),
-    Inches(12.3),
-    Inches(1.15),
-    "SCQA in one line",
-    [
-        "Situation: customers want CV-driven sports insight. Complication: raw clips don't yield decision-useful metrics. Question: lowest-risk way to prove value? Answer: a batch-first, evaluable, governed PoC delivered in 12 weeks."
-    ],
-    accent=DARK,
-    fill=SOFT_BLUE,
-    title_color=DARK,
     body_size=12,
-    title_size=14,
 )
-slides_meta.append("Solution overview")
+add_callout(
+    slide,
+    "Recommendation: start with video analytics to prove value quickly, then pursue sensor analytics as the next engagement once expert time is secured.",
+    Inches(0.55),
+    Inches(6.02),
+    Inches(12.2),
+    Inches(0.5),
+    color=TEAL,
+)
+slides_meta.append("Use-case choice")
 
-# Slide 6
+# 5. UC1 framing
 slide = blank_slide(prs)
-add_title(slide, "Use case 1 - what the customer is really asking", prs)
-add_accent_bar(slide, prs)
+add_title(slide, "Sensor clustering is really a semi-supervised root-cause discovery problem", prs, size=28)
+
+add_image(slide, asset_path("usecase1_sketch.png"), Inches(6.35), Inches(1.55), width=Inches(6.0))
 add_card(
     slide,
-    Inches(0.5),
-    Inches(1.45),
-    Inches(4.0),
-    Inches(4.85),
-    "Customer problem",
+    Inches(0.55),
+    Inches(1.72),
+    Inches(5.2),
+    Inches(1.35),
+    "Customer need",
     [
-        "Only 40 of 1,600 breakdowns have expert labels.",
-        "The customer wants named failure modes for the other 1,560 events.",
-        "Trust matters: a cluster is only useful if maintenance teams accept the label it gets.",
+        "Forty of 1,600 breakdowns are already labeled. The real question is how to extend those labels into useful failure groups for the remaining cases."
+    ],
+    accent=ACCENT,
+    fill=SOFT_ORANGE,
+    body_size=11,
+)
+add_card(
+    slide,
+    Inches(0.55),
+    Inches(3.28),
+    Inches(5.2),
+    Inches(1.45),
+    "ML framing",
+    [
+        "Use the labels as anchors: engineer features, cluster similar breakdowns, then propagate labels across the similarity graph with confidence scores."
     ],
     accent=TEAL,
     fill=SOFT_TEAL,
+    body_size=11,
 )
 add_card(
     slide,
-    Inches(4.67),
-    Inches(1.45),
+    Inches(0.55),
+    Inches(4.95),
+    Inches(5.2),
+    Inches(1.35),
+    "Best output",
+    [
+        "A ranked shortlist of likely root causes plus a queue of low-confidence cases for expert review, not an academic clustering score in isolation."
+    ],
+    accent=DARK,
+    fill=SOFT_BLUE,
+    title_color=DARK,
+    body_size=11,
+)
+slides_meta.append("UC1 framing")
+
+# 6. UC1 solution (visual)
+slide = blank_slide(prs)
+add_title(slide, "Sensor solution: label propagation, expert review, batch delivery", prs, size=28)
+add_image(slide, asset_path("usecase1_sketch.png"), Inches(0.3), Inches(1.1), width=Inches(12.7), height=Inches(3.4))
+add_card(
+    slide,
+    Inches(0.55),
+    Inches(4.72),
     Inches(4.0),
-    Inches(4.85),
+    Inches(2.1),
     "ML approach",
     [
-        "Engineer breakdown-window features across the 20 sensors.",
-        "Use seeded clustering / label spreading so the 40 labels act as anchors, not afterthoughts.",
-        "Run active learning on low-confidence events to improve the taxonomy quickly.",
-    ],
-    accent=DARK,
-    fill=SOFT_BLUE,
-    title_color=DARK,
-)
-add_card(
-    slide,
-    Inches(8.83),
-    Inches(1.45),
-    Inches(4.0),
-    Inches(4.85),
-    "Business output",
-    [
-        "A ranked root-cause shortlist for each breakdown.",
-        "Reason-mix dashboards over time and drift detection on new events.",
-        "A path to downtime reduction and faster expert triage.",
+        "Constrained clustering seeded by the 40 expert labels.",
+        "Label spreading across the similarity graph.",
+        "Human review loop for low-confidence cases.",
     ],
     accent=ACCENT,
     fill=SOFT_ORANGE,
+    body_size=11,
 )
-add_text(
-    slide,
-    "This is a strong ML6 project when the customer needs interpretable maintenance insight, not just a black-box prediction score.",
-    Inches(0.55),
-    Inches(6.45),
-    Inches(12.2),
-    Inches(0.3),
-    size=12,
-    color=GREY,
-)
-slides_meta.append("UC1 overview")
-
-# Slide 6
-slide = blank_slide(prs)
-add_title(slide, "Use case 1 - delivery path and success metrics", prs)
-add_accent_bar(slide, prs)
-add_image(slide, asset_path("usecase1_sketch.png"), Inches(0.52), Inches(1.55), width=Inches(7.15))
 add_card(
     slide,
-    Inches(7.95),
-    Inches(1.55),
-    Inches(4.85),
-    Inches(1.35),
-    "1. Data prep",
+    Inches(4.72),
+    Inches(4.72),
+    Inches(4.0),
+    Inches(2.1),
+    "Evaluation",
     [
-        "Window the pre-failure period and create statistical, spectral, and shape features per sensor."
+        "Macro-F1 on labeled set, confidence coverage on unlabeled.",
+        "Expert acceptance rate as the primary quality signal.",
     ],
     accent=TEAL,
     fill=SOFT_TEAL,
@@ -790,1049 +575,618 @@ add_card(
 )
 add_card(
     slide,
-    Inches(7.95),
-    Inches(3.1),
-    Inches(4.85),
-    Inches(1.35),
-    "2. Learning loop",
+    Inches(8.89),
+    Inches(4.72),
+    Inches(3.86),
+    Inches(2.1),
+    "Delivery shape",
     [
-        "Seed clusters with expert labels, propagate labels on the graph, then send ambiguous cases back to experts."
-    ],
-    accent=ACCENT,
-    fill=SOFT_ORANGE,
-    body_size=11,
-)
-add_card(
-    slide,
-    Inches(7.95),
-    Inches(4.65),
-    Inches(4.85),
-    Inches(1.55),
-    "3. Success metrics",
-    [
-        "Macro-F1 on known labels, confidence coverage on unlabeled events, expert accept rate, and downtime-value hypothesis."
+        "Batch workflow proposing groups to domain experts.",
+        "Corrections improve the taxonomy over time.",
     ],
     accent=DARK,
     fill=SOFT_BLUE,
     title_color=DARK,
     body_size=11,
 )
-add_callout(
-    slide,
-    "Week 1 should align on failure taxonomy and evaluation policy before anyone argues about algorithms.",
-    Inches(0.55),
-    Inches(6.22),
-    Inches(12.25),
-    Inches(0.55),
-    color=TEAL,
-)
-slides_meta.append("UC1 delivery path")
+slides_meta.append("UC1 solution")
 
-# Slide 7
+# 7. Divider
 slide = add_divider_slide(
     prs,
-    "Chosen implementation",
-    "Soccer video analytics",
-    "From a raw clip to decision-ready artifacts.",
+    "Deep dive",
+    "Sports video analytics PoC",
+    "Built to be visible, inspectable, and ready to place into a real customer workflow.",
 )
-slides_meta.append("UC2 divider")
+slides_meta.append("Divider")
 
-# Slide 8
+# 8. UC2 objective
 slide = blank_slide(prs)
-add_title(slide, "Use case 2 - PoC goal, outputs, and success criteria", prs)
-add_accent_bar(slide, prs)
-cards = [
-    ("Business question", ["Count how many players per team are on screen at each moment."], TEAL, SOFT_TEAL),
-    ("PoC outputs", ["Annotated video, per-frame CSV, and a summary that an analyst can use immediately."], ACCENT, SOFT_ORANGE),
-    ("Why it matters to a customer", ["Pressure, shape, and density proxies that can support broadcasts, scouting, or fan products."], DARK, SOFT_BLUE),
-    ("Technical success", ["Stable team counts, fewer spectator false positives, and explicit failure modes."], TEAL, SOFT_TEAL),
-    ("Engineering success", ["Reproducible run, durable outputs, and automated checks around key logic."], ACCENT, SOFT_ORANGE),
-    ("Commercial success", ["Enough signal to justify a tracked pilot rather than a one-off demo."], DARK, SOFT_BLUE),
-]
-positions = [
-    (Inches(0.5), Inches(1.45)),
-    (Inches(4.67), Inches(1.45)),
-    (Inches(8.83), Inches(1.45)),
-    (Inches(0.5), Inches(4.0)),
-    (Inches(4.67), Inches(4.0)),
-    (Inches(8.83), Inches(4.0)),
-]
-for (title, lines, accent, fill), (left, top) in zip(cards, positions):
-    add_card(slide, left, top, Inches(4.0), Inches(2.1), title, lines, accent=accent, fill=fill, title_color=accent if accent != DARK else DARK, body_size=11)
-slides_meta.append("UC2 criteria")
+add_title(slide, "The PoC answers a business question, not just a detection task", prs, size=28)
 
-# Slide 9
-slide = blank_slide(prs)
-add_title(slide, "Use case 2 - a two-pass batch architecture, by design", prs)
-add_accent_bar(slide, prs)
-add_image(slide, asset_path("architecture.png"), Inches(0.42), Inches(1.35), width=Inches(12.45))
 add_card(
     slide,
-    Inches(0.5),
-    Inches(5.7),
-    Inches(4.0),
-    Inches(0.95),
-    "Design choice 1",
-    ["Batch-first, two-pass pipeline: detect/featurize first, render/report second."],
-    accent=TEAL,
-    fill=SOFT_TEAL,
-    body_size=11,
-)
-add_card(
-    slide,
-    Inches(4.67),
-    Inches(5.7),
-    Inches(4.0),
-    Inches(0.95),
-    "Design choice 2",
-    ["Classify teams globally across the clip to reduce per-frame label flipping."],
-    accent=ACCENT,
-    fill=SOFT_ORANGE,
-    body_size=11,
-)
-add_card(
-    slide,
-    Inches(8.83),
-    Inches(5.7),
-    Inches(4.0),
-    Inches(0.95),
-    "Design choice 3",
-    ["Produce analyst-friendly artifacts, not just a notebook figure."],
-    accent=DARK,
-    fill=SOFT_BLUE,
-    title_color=DARK,
-    body_size=11,
-)
-slides_meta.append("UC2 architecture")
-
-# Slide - Data flow
-slide = blank_slide(prs)
-add_title(slide, "Use case 2 - data flow from clip to artifact", prs)
-add_accent_bar(slide, prs)
-add_text(
-    slide,
-    "Where each piece is materialized, how it is retained, and what an auditor would find.",
     Inches(0.55),
-    Inches(1.28),
-    Inches(12.1),
-    Inches(0.3),
-    size=13,
-    color=GREY,
-)
-data_flow_steps = [
-    ("1. Source clip", "MP4 ingested, frames sampled @ 10 fps. Clip kept full-resolution for audit.", TEAL, SOFT_TEAL),
-    ("2. Detection", "YOLOv8s, person class, conf > 0.4. Bounding boxes written with frame index.", ACCENT, SOFT_ORANGE),
-    ("3. Pitch mask + filter", "HSV green mask; require detection foot-line on pitch. Removes spectators and bench.", DARK, SOFT_BLUE),
-    ("4. Jersey embedding", "Central torso strip, grass pixels masked, HSV histogram per detection.", RGBColor(0x2F, 0x7A, 0x3E), SOFT_GREEN),
-    ("5. Team clustering", "KMeans (k=3) fit globally across the full clip. Stable identity, no per-frame flipping.", ACCENT, SOFT_ORANGE),
-    ("6. Counts + smoothing", "Per-frame team counts, centered rolling window for temporal stability.", TEAL, SOFT_TEAL),
-]
-for i, (step_title, body, accent, fill) in enumerate(data_flow_steps):
-    row, col = divmod(i, 3)
-    add_card(
-        slide,
-        Inches(0.5 + col * 4.17),
-        Inches(1.7 + row * 1.95),
-        Inches(4.0),
-        Inches(1.75),
-        step_title,
-        [body],
-        accent=accent,
-        fill=fill,
-        title_color=accent if accent != DARK else DARK,
-        body_size=11,
-        title_size=13,
-    )
-add_card(
-    slide,
-    Inches(0.5),
-    Inches(5.7),
-    Inches(8.3),
-    Inches(1.4),
-    "7. Artifacts (durable outputs)",
-    [
-        "annotated_video.mp4 - visual QA.   frame_stats.csv - downstream analytics.   summary.txt - fast readout.",
-        "Every artifact carries the run-id and is reproducible from inputs alone.",
-    ],
-    accent=DARK,
-    fill=SOFT_BLUE,
-    title_color=DARK,
-    body_size=11,
-    title_size=13,
-)
-add_card(
-    slide,
-    Inches(8.95),
-    Inches(5.7),
-    Inches(3.85),
-    Inches(1.4),
-    "Retention",
-    [
-        "Clip: kept for audit.",
-        "Embeddings / intermediate features: TTL 7d.",
-        "Artifacts: versioned by run-id.",
-    ],
-    accent=RGBColor(0x9B, 0x2B, 0x2B),
-    fill=SOFT_RED,
-    title_color=RGBColor(0x9B, 0x2B, 0x2B),
-    body_size=10,
-    title_size=13,
-)
-slides_meta.append("UC2 data flow")
-
-# Slide - UC2 key decisions
-slide = blank_slide(prs)
-add_title(slide, "Use case 2 - three engineering decisions that changed the result", prs)
-add_accent_bar(slide, prs)
-add_card(
-    slide,
-    Inches(0.5),
-    Inches(1.45),
+    Inches(1.7),
     Inches(4.0),
-    Inches(4.95),
-    "1. Spectator removal",
-    [
-        "Failure: people behind the boards were counted as players.",
-        "Fix: require the detection foot-line to sit on the pitch mask.",
-        "Effect: average total count dropped from 7.0 to 5.7 players per frame.",
-    ],
-    accent=TEAL,
-    fill=SOFT_TEAL,
-    body_size=12,
-)
-add_card(
-    slide,
-    Inches(4.67),
     Inches(1.45),
-    Inches(4.0),
-    Inches(4.95),
-    "2. Better jersey signal",
+    "Business question",
     [
-        "Failure: the original crop mixed jersey color with crowd, grass, and sky.",
-        "Fix: use a central torso strip and mask grass pixels before building the histogram.",
-        "Effect: same-team red jerseys stopped splitting across clusters.",
+        "How many players per team are visible on screen at the same time, and can that become a useful proxy for pressure, density, or shape?"
     ],
     accent=ACCENT,
     fill=SOFT_ORANGE,
-    body_size=12,
+    body_size=11,
 )
 add_card(
     slide,
-    Inches(8.83),
-    Inches(1.45),
+    Inches(0.55),
+    Inches(3.38),
     Inches(4.0),
-    Inches(4.95),
-    "3. Temporal stability",
+    Inches(1.45),
+    "PoC deliverables",
     [
-        "Failure: single-frame misses created visible flicker in the counts.",
-        "Fix: smooth the output counts with a centered rolling window.",
-        "Effect: cleaner overlays for demo use and cleaner CSV for downstream analytics.",
+        "Annotated video for visual QA, frame-level CSV for downstream analysis, and summary output for a fast business readout."
     ],
-    accent=DARK,
-    fill=SOFT_BLUE,
-    title_color=DARK,
-    body_size=12,
+    accent=TEAL,
+    fill=SOFT_TEAL,
+    body_size=11,
 )
-slides_meta.append("UC2 key decisions")
-
-# Slide 11
-slide = blank_slide(prs)
-add_title(slide, "Use case 2 - proof the PoC works", prs)
-add_accent_bar(slide, prs)
-add_image(slide, asset_path("sample_frame.png"), Inches(0.5), Inches(1.45), width=Inches(8.1))
-add_metric_card(slide, Inches(8.95), Inches(1.55), Inches(1.8), Inches(1.0), "600", "frames", accent=ACCENT, fill=SOFT_ORANGE)
-add_metric_card(slide, Inches(10.9), Inches(1.55), Inches(1.8), Inches(1.0), "60s", "clip length", accent=TEAL, fill=SOFT_TEAL)
-add_metric_card(slide, Inches(8.95), Inches(2.75), Inches(1.8), Inches(1.0), "2.9", "avg Team A", accent=ACCENT, fill=SOFT_ORANGE)
-add_metric_card(slide, Inches(10.9), Inches(2.75), Inches(1.8), Inches(1.0), "2.8", "avg Team B", accent=TEAL, fill=SOFT_TEAL)
 add_card(
     slide,
-    Inches(8.95),
-    Inches(4.05),
-    Inches(3.75),
-    Inches(2.2),
-    "Deliverables from one run",
+    Inches(0.55),
+    Inches(5.06),
+    Inches(4.0),
+    Inches(1.25),
+    "Success criteria",
     [
-        "Annotated video for visual QA.",
-        "frame_stats.csv for analysis and dashboarding.",
-        "summary.txt for a fast readout.",
-        "21 automated tests pass after fixing local weights resolution.",
+        "Stable counts, explainable errors, and artifacts a non-technical stakeholder can inspect in minutes."
     ],
     accent=DARK,
     fill=SOFT_BLUE,
     title_color=DARK,
     body_size=11,
+)
+add_image(slide, asset_path("sample_frame.png"), Inches(4.9), Inches(1.62), width=Inches(7.55))
+slides_meta.append("UC2 objective")
+
+# 9. UC2 proof
+slide = blank_slide(prs)
+add_title(slide, "The current PoC already produces three inspectable artifacts", prs, size=28)
+
+add_image(slide, asset_path("sample_frame.png"), Inches(0.5), Inches(1.52), width=Inches(7.0))
+add_metric_card(slide, Inches(7.9), Inches(1.58), Inches(1.55), Inches(1.0), "600", "Frames", accent=ACCENT, fill=SOFT_ORANGE)
+add_metric_card(slide, Inches(9.62), Inches(1.58), Inches(1.55), Inches(1.0), "60s", "Clip", accent=TEAL, fill=SOFT_TEAL)
+add_metric_card(slide, Inches(11.34), Inches(1.58), Inches(1.35), Inches(1.0), "5.7", "Avg total", accent=DARK, fill=SOFT_BLUE)
+add_image(slide, asset_path("team_counts.png"), Inches(7.82), Inches(2.92), width=Inches(4.85))
+add_card(
+    slide,
+    Inches(0.5),
+    Inches(5.68),
+    Inches(12.2),
+    Inches(0.9),
+    "Artifacts generated",
+    [
+        "One run produces annotated video, frame_stats.csv, and summary.txt for fast validation and downstream analysis."
+    ],
+    accent=TEAL,
+    fill=SOFT_TEAL,
+    body_size=10,
 )
 slides_meta.append("UC2 proof")
 
-# Slide - Evaluation strategy
+# 10. Cloud architecture (broad view)
 slide = blank_slide(prs)
-add_title(slide, "Use case 2 - how we know the model is good enough", prs)
-add_accent_bar(slide, prs)
-add_text(
-    slide,
-    "We measure what the customer acts on, not just what is easy to log.",
-    Inches(0.55),
-    Inches(1.28),
-    Inches(12.1),
-    Inches(0.3),
-    size=13,
-    color=GREY,
-)
-add_card(
-    slide,
-    Inches(0.5),
-    Inches(1.65),
-    Inches(4.0),
-    Inches(2.05),
-    "Per-frame metric",
-    [
-        "MAE on team counts vs hand-labeled frames.",
-        "Target: < 0.7 players MAE.",
-    ],
-    accent=TEAL,
-    fill=SOFT_TEAL,
-    body_size=11,
-)
-add_card(
-    slide,
-    Inches(4.67),
-    Inches(1.65),
-    Inches(4.0),
-    Inches(2.05),
-    "Per-clip metric",
-    [
-        "Mean counts, variance / second.",
-        "Zero team-identity flips per clip.",
-    ],
-    accent=ACCENT,
-    fill=SOFT_ORANGE,
-    body_size=11,
-)
-add_card(
-    slide,
-    Inches(8.83),
-    Inches(1.65),
-    Inches(4.0),
-    Inches(2.05),
-    "Holdout protocol",
-    [
-        "3 clips from different broadcast styles.",
-        "Never used in tuning. Opened only at gate reviews.",
-    ],
-    accent=DARK,
-    fill=SOFT_BLUE,
-    title_color=DARK,
-    body_size=11,
-)
-add_card(
-    slide,
-    Inches(0.5),
-    Inches(3.85),
-    Inches(4.0),
-    Inches(2.05),
-    "Regression suite",
-    [
-        "~50 anchor frames with known ground truth.",
-        "Runs on every PR. Catches silent regressions.",
-    ],
-    accent=ACCENT,
-    fill=SOFT_ORANGE,
-    body_size=11,
-)
-add_card(
-    slide,
-    Inches(4.67),
-    Inches(3.85),
-    Inches(4.0),
-    Inches(2.05),
-    "Human review loop",
-    [
-        "Weekly analyst spot-check.",
-        "Disagreements feed back as labels.",
-    ],
-    accent=TEAL,
-    fill=SOFT_TEAL,
-    body_size=11,
-)
-add_card(
-    slide,
-    Inches(8.83),
-    Inches(3.85),
-    Inches(4.0),
-    Inches(2.05),
-    "Alternative considered",
-    [
-        "Detection box precision / recall.",
-        "Rejected: doesn't capture downstream metric usefulness.",
-    ],
-    accent=RGBColor(0x9B, 0x2B, 0x2B),
-    fill=SOFT_RED,
-    title_color=RGBColor(0x9B, 0x2B, 0x2B),
-    body_size=11,
-)
-add_callout(
-    slide,
-    "Quality gate to promote a model: MAE < 0.7, zero clip-level identity flips, pitch-mask precision > 90%.",
-    Inches(0.5),
-    Inches(6.1),
-    Inches(12.3),
-    Inches(0.6),
-    color=TEAL,
-)
-slides_meta.append("UC2 evaluation")
+add_title(slide, "End-to-end cloud architecture", prs, size=28)
+add_image(slide, asset_path("cloud_architecture.png"), Inches(0.3), Inches(1.15), width=Inches(12.7))
+add_metric_card(slide, Inches(0.55), Inches(5.65), Inches(2.4), Inches(1.0), "GCP", "Cloud platform", accent=ACCENT, fill=SOFT_ORANGE)
+add_metric_card(slide, Inches(3.15), Inches(5.65), Inches(2.4), Inches(1.0), "Docker", "All stages containerized", accent=TEAL, fill=SOFT_TEAL)
+add_metric_card(slide, Inches(5.75), Inches(5.65), Inches(2.4), Inches(1.0), "Terraform", "Infra as code", accent=DARK, fill=SOFT_BLUE)
+add_metric_card(slide, Inches(8.35), Inches(5.65), Inches(2.4), Inches(1.0), "CI/CD", "Gate every PR", accent=ACCENT, fill=SOFT_ORANGE)
+add_metric_card(slide, Inches(10.95), Inches(5.65), Inches(1.8), Inches(1.0), "IAM", "Per-customer", accent=TEAL, fill=SOFT_TEAL)
+slides_meta.append("Cloud architecture")
 
-# Slide - UC2 limits
+# 11. Engineering impact (image-driven)
 slide = blank_slide(prs)
-add_title(slide, "Use case 2 - what is good enough today, and what is not", prs)
-add_accent_bar(slide, prs)
-add_image(slide, asset_path("team_counts.png"), Inches(0.45), Inches(1.45), width=Inches(8.15))
+add_title(slide, "Three engineering fixes — measured impact", prs, size=28)
+add_image(slide, asset_path("engineering_impact.png"), Inches(0.3), Inches(1.1), width=Inches(12.7), height=Inches(3.0))
+add_image(slide, asset_path("sample_frame.png"), Inches(0.4), Inches(4.3), width=Inches(5.5), height=Inches(2.8))
 add_card(
     slide,
-    Inches(8.9),
-    Inches(1.55),
-    Inches(3.85),
-    Inches(2.1),
-    "Good enough for the challenge demo",
+    Inches(6.2),
+    Inches(4.3),
+    Inches(6.5),
+    Inches(2.8),
+    "What changed",
     [
-        "Counts are visually plausible and close to balanced across the two teams.",
-        "The spectator filter removes the most obvious false positives.",
-        "Artifacts are usable by someone who did not build the model.",
-    ],
-    accent=RGBColor(0x2F, 0x7A, 0x3E),
-    fill=SOFT_GREEN,
-    title_color=RGBColor(0x2F, 0x7A, 0x3E),
-    body_size=11,
-)
-add_card(
-    slide,
-    Inches(8.9),
-    Inches(4.0),
-    Inches(3.85),
-    Inches(2.3),
-    "Not yet production-grade",
-    [
-        "No persistent tracking across occlusions.",
-        "Scene cuts can break clip-global team identity.",
-        "Three visual populations is still a simplifying assumption.",
-        "Pitch-color assumptions will not hold everywhere.",
-    ],
-    accent=RGBColor(0x9B, 0x2B, 0x2B),
-    fill=SOFT_RED,
-    title_color=RGBColor(0x9B, 0x2B, 0x2B),
-    body_size=11,
-)
-slides_meta.append("UC2 limits")
-
-# Slide 13
-slide = blank_slide(prs)
-add_title(slide, "From PoC to production - start with the lowest-risk deployment shape", prs)
-add_accent_bar(slide, prs)
-add_card(
-    slide,
-    Inches(0.5),
-    Inches(1.6),
-    Inches(4.0),
-    Inches(3.45),
-    "Stage 1 - Batch pilot",
-    [
-        "Containerized job after the match.",
-        "Cheapest path to validate whether the metric changes a decision.",
-        "Best first deployment context for broadcasters or clubs.",
-    ],
-    accent=TEAL,
-    fill=SOFT_TEAL,
-    body_size=12,
-)
-add_card(
-    slide,
-    Inches(4.67),
-    Inches(1.6),
-    Inches(4.0),
-    Inches(3.45),
-    "Stage 2 - Near real time",
-    [
-        "Stream detections, update counts every few seconds.",
-        "Useful for live ops desks and lightweight dashboards.",
-        "Needs tighter GPU and monitoring discipline.",
+        "Pitch-foot filter: avg count 7.0 → 5.7 (spectators removed).",
+        "Torso-only jersey: cluster split rate 38% → 4%.",
+        "Temporal smoothing: clean overlay and stable CSV.",
     ],
     accent=ACCENT,
     fill=SOFT_ORANGE,
     body_size=12,
 )
+slides_meta.append("Engineering impact")
+
+# 12. Deployment path (image-driven)
+slide = blank_slide(prs)
+add_title(slide, "Deployment path: batch-first, scale with proven value", prs, size=28)
+add_image(slide, asset_path("deployment_stages.png"), Inches(0.3), Inches(1.15), width=Inches(12.7))
+add_image(slide, asset_path("team_counts.png"), Inches(0.4), Inches(4.1), width=Inches(7.2))
 add_card(
     slide,
-    Inches(8.83),
-    Inches(1.6),
-    Inches(4.0),
-    Inches(3.45),
-    "Stage 3 - Premium live product",
+    Inches(7.9),
+    Inches(4.1),
+    Inches(4.8),
+    Inches(2.85),
+    "Why batch-first",
     [
-        "Low-latency overlays for broadcast graphics.",
-        "Commercially attractive, operationally much stricter.",
-        "Only worth it after Stage 1 proves the metric is decision-useful.",
-    ],
-    accent=DARK,
-    fill=SOFT_BLUE,
-    title_color=DARK,
-    body_size=12,
-)
-add_callout(
-    slide,
-    "MLOps surface from day 1: versioned clips, a held-out eval set, artifact logging, and drift checks on count distributions.",
-    Inches(0.5),
-    Inches(5.55),
-    Inches(12.3),
-    Inches(0.6),
-    color=TEAL,
-)
-slides_meta.append("Production path")
-
-# Slide - MLOps & observability
-slide = blank_slide(prs)
-add_title(slide, "Production-grade ops from day one, not bolted on at handover", prs)
-add_accent_bar(slide, prs)
-add_text(
-    slide,
-    "Nothing exotic - the discipline of treating the PoC as the first version of a real product.",
-    Inches(0.55),
-    Inches(1.28),
-    Inches(12.1),
-    Inches(0.3),
-    size=13,
-    color=GREY,
-)
-mlops_cards = [
-    ("Versioning", ["Clip ID, weights hash, config hash, code SHA per run.", "Manifest written for every output."], TEAL, SOFT_TEAL),
-    ("Model registry", ["MLflow / Vertex Registry.", "Only models passing the eval gate get promoted."], ACCENT, SOFT_ORANGE),
-    ("Drift detection", ["KS test on per-clip count distributions vs rolling baseline.", "Auto-flags broadcast-style shifts."], DARK, SOFT_BLUE),
-    ("Latency budget", ["Batch < 0.3x real-time.", "Near real-time end-to-end < 2s."], RGBColor(0x2F, 0x7A, 0x3E), SOFT_GREEN),
-    ("Alerting", ["Detection rate collapse, pitch-mask precision drop, distribution shift.", "On-call paged via PagerDuty."], ACCENT, SOFT_ORANGE),
-    ("Retraining trigger", ["Fired by drift OR new broadcast style category.", "Human approval required to promote."], TEAL, SOFT_TEAL),
-]
-positions = [
-    (Inches(0.5), Inches(1.65)),
-    (Inches(4.67), Inches(1.65)),
-    (Inches(8.83), Inches(1.65)),
-    (Inches(0.5), Inches(4.0)),
-    (Inches(4.67), Inches(4.0)),
-    (Inches(8.83), Inches(4.0)),
-]
-for (title_text, lines, accent, fill), (left, top) in zip(mlops_cards, positions):
-    add_card(
-        slide,
-        left,
-        top,
-        Inches(4.0),
-        Inches(2.15),
-        title_text,
-        lines,
-        accent=accent,
-        fill=fill,
-        title_color=accent if accent != DARK else DARK,
-        body_size=11,
-    )
-add_callout(
-    slide,
-    "Cost note: GPU only inside the inference window. Embeddings and intermediate features stay on cached CPU storage.",
-    Inches(0.5),
-    Inches(6.35),
-    Inches(12.3),
-    Inches(0.55),
-    color=TEAL,
-)
-slides_meta.append("MLOps & observability")
-
-# Slide - Security & governance
-slide = blank_slide(prs)
-add_title(slide, "Governance, security, and responsible AI", prs)
-add_accent_bar(slide, prs)
-add_text(
-    slide,
-    "Governance is part of the MVP, not phase three. Procurement, legal, and compliance review will happen.",
-    Inches(0.55),
-    Inches(1.28),
-    Inches(12.1),
-    Inches(0.3),
-    size=13,
-    color=GREY,
-)
-gov_cards = [
-    ("Data rights", ["Clip licensing tracked per source.", "Written agreement before any pilot."], DARK, SOFT_BLUE),
-    ("PII handling", ["Crowd faces are detected.", "Blur in any external artifact; never persisted unblurred."], RGBColor(0x9B, 0x2B, 0x2B), SOFT_RED),
-    ("Responsible AI", ["System informs, does not decide.", "Confidence shown; failure modes published in model card."], TEAL, SOFT_TEAL),
-    ("Audit trail", ["Every artifact carries run-id.", "Run-id resolves to model + config + input clip."], ACCENT, SOFT_ORANGE),
-    ("Access control", ["Customer-scoped buckets.", "IAM roles, no shared service-account keys."], RGBColor(0x2F, 0x7A, 0x3E), SOFT_GREEN),
-    ("Model card", ["Tracked failures: kit similarity, scene cuts, non-green surfaces.", "Published with each release."], DARK, SOFT_BLUE),
-]
-for (title_text, lines, accent, fill), (left, top) in zip(gov_cards, positions):
-    add_card(
-        slide,
-        left,
-        top,
-        Inches(4.0),
-        Inches(2.15),
-        title_text,
-        lines,
-        accent=accent,
-        fill=fill,
-        title_color=accent if accent != DARK else DARK,
-        body_size=11,
-    )
-add_callout(
-    slide,
-    "This is what makes a PoC defensible when it is reviewed by procurement, legal, or compliance.",
-    Inches(0.5),
-    Inches(6.35),
-    Inches(12.3),
-    Inches(0.55),
-    color=TEAL,
-)
-slides_meta.append("Security & governance")
-
-# Slide - Commercial path
-slide = blank_slide(prs)
-add_title(slide, "Where this creates value, and where to start", prs)
-add_accent_bar(slide, prs)
-add_card(
-    slide,
-    Inches(0.5),
-    Inches(1.45),
-    Inches(6.05),
-    Inches(2.1),
-    "Broadcasters and media",
-    [
-        "Live density overlays, replay tagging, and a path to automated graphics.",
-        "Best first deployment context when fast visual proof matters.",
-    ],
-    accent=ACCENT,
-    fill=SOFT_ORANGE,
-)
-add_card(
-    slide,
-    Inches(6.78),
-    Inches(1.45),
-    Inches(6.05),
-    Inches(2.1),
-    "Clubs and scouting teams",
-    [
-        "Formation density and pressure proxies for analysts and opposition prep.",
-        "Needs stronger evaluation and tracking before it becomes core workflow.",
+        "Validate the metric before investing in streaming infra.",
+        "GPU only during inference keeps cost predictable.",
+        "Artifacts are versioned in Cloud Storage from day one.",
     ],
     accent=TEAL,
     fill=SOFT_TEAL,
+    body_size=11,
 )
-add_card(
+slides_meta.append("Deployment path")
+
+# 13. Known gaps + governance (combined, concise)
+slide = blank_slide(prs)
+add_title(slide, "Honest assessment: gaps, risks, and governance", prs, size=28)
+add_card(slide, Inches(0.55), Inches(1.38), Inches(3.0), Inches(1.35), "Tracking", ["No persistent identity across occlusions yet."], accent=ACCENT, fill=SOFT_ORANGE, body_size=11)
+add_card(slide, Inches(3.72), Inches(1.38), Inches(3.0), Inches(1.35), "Scene cuts", ["Camera changes can break team identity."], accent=TEAL, fill=SOFT_TEAL, body_size=11)
+add_card(slide, Inches(6.89), Inches(1.38), Inches(3.0), Inches(1.35), "Kit variation", ["Third kits or unusual colors reduce stability."], accent=DARK, fill=SOFT_BLUE, title_color=DARK, body_size=11)
+add_card(slide, Inches(10.06), Inches(1.38), Inches(2.7), Inches(1.35), "Pitch mask", ["Green-pitch assumption needs broadening."], accent=ACCENT, fill=SOFT_YELLOW, body_size=11)
+add_card(slide, Inches(0.55), Inches(3.0), Inches(3.0), Inches(1.35), "Data rights", ["Clip licensing tracked; written agreement before pilot."], accent=ACCENT, fill=SOFT_ORANGE, body_size=11)
+add_card(slide, Inches(3.72), Inches(3.0), Inches(3.0), Inches(1.35), "PII handling", ["Faces blurred in external artifacts; never stored raw."], accent=TEAL, fill=SOFT_TEAL, body_size=11)
+add_card(slide, Inches(6.89), Inches(3.0), Inches(3.0), Inches(1.35), "Audit trail", ["Every artifact has run-id → model + config + input."], accent=DARK, fill=SOFT_BLUE, title_color=DARK, body_size=11)
+add_card(slide, Inches(10.06), Inches(3.0), Inches(2.7), Inches(1.35), "Responsible AI", ["System informs, does not decide; model card published."], accent=ACCENT, fill=SOFT_YELLOW, body_size=11)
+add_callout(
     slide,
-    Inches(0.5),
-    Inches(4.0),
-    Inches(6.05),
-    Inches(2.1),
-    "Fan products",
-    [
-        "Second-screen or recap experiences once the metric becomes easy to trust.",
-        "More of a follow-on product path than the first starting point.",
-    ],
-    accent=DARK,
-    fill=SOFT_BLUE,
-    title_color=DARK,
-)
-add_card(
-    slide,
-    Inches(6.78),
-    Inches(4.0),
-    Inches(6.05),
-    Inches(2.1),
-    "Adjacent industries",
-    [
-        "Retail occupancy, PPE / zone counts, and stadium ops use the same primitives.",
-        "Sports is still the cleanest story for this challenge and this PoC.",
-    ],
-    accent=RGBColor(0x2F, 0x7A, 0x3E),
-    fill=SOFT_GREEN,
-    title_color=RGBColor(0x2F, 0x7A, 0x3E),
-)
-add_text(
-    slide,
-    "Recommended starting point: batch analytics first, then decide whether live inference is worth the extra complexity.",
+    "All gaps are bounded and mapped to specific roadmap items. Governance is part of the MVP, not a later phase.",
     Inches(0.55),
-    Inches(6.45),
+    Inches(4.62),
     Inches(12.2),
-    Inches(0.25),
-    size=12,
-    color=GREY,
-)
-slides_meta.append("Commercial path")
-
-# Slide 15
-slide = add_divider_slide(
-    prs,
-    "Delivery plan",
-    "12 weeks, 3 people, measurable artifacts",
-    "Every phase ends with something the team and the customer can inspect.",
-)
-slides_meta.append("Delivery divider")
-
-# Slide 16
-slide = blank_slide(prs)
-add_title(slide, "12 weeks to pilot-ready, with one decision gate per phase", prs)
-add_accent_bar(slide, prs)
-add_text(
-    slide,
-    "One decision gate per phase. Weekly demos throughout. Every phase ends with an artifact the team and customer can inspect.",
-    Inches(0.55),
-    Inches(1.32),
-    Inches(12.1),
-    Inches(0.35),
-    size=13,
-    color=GREY,
-)
-phase_cards = [
-    (
-        Inches(0.5),
-        "Phase 0 | Weeks 0-1",
-        [
-            "Lock the success metric, data access, and evaluation owner.",
-            "Stand up CI and the first reproducible baseline.",
-            "Exit: agreed eval harness and kickoff readout.",
-        ],
-        RGBColor(0x7A, 0x95, 0xD1),
-        SOFT_BLUE,
-    ),
-    (
-        Inches(3.63),
-        "Phase 1 | Weeks 2-4",
-        [
-            "Ship the MVP pipeline behind a usable interface.",
-            "Run weekly customer demos against real clips.",
-            "Exit: reproducible MVP with feedback loop.",
-        ],
-        RGBColor(0x6F, 0x9E, 0x72),
-        SOFT_GREEN,
-    ),
-    (
-        Inches(6.76),
-        "Phase 2 | Weeks 5-8",
-        [
-            "Add tracking and stronger team identity.",
-            "Handle cuts, referees, and the key robustness gaps.",
-            "Exit: accuracy materially better than MVP.",
-        ],
-        RGBColor(0xD2, 0x91, 0x3C),
-        SOFT_YELLOW,
-    ),
-    (
-        Inches(9.89),
-        "Phase 3 | Weeks 9-12",
-        [
-            "Add serving, monitoring, and a pilot-facing view.",
-            "Write the runbook, handover, and scale assumptions.",
-            "Exit: pilot-ready deployment option.",
-        ],
-        RGBColor(0xC2, 0x73, 0x78),
-        SOFT_RED,
-    ),
-]
-for left, title, lines, accent, fill in phase_cards:
-    add_card(
-        slide,
-        left,
-        Inches(1.8),
-        Inches(2.92),
-        Inches(3.75),
-        title,
-        lines,
-        accent=accent,
-        fill=fill,
-        title_color=accent,
-        body_size=11,
-    )
-add_callout(
-    slide,
-    "Cadence: weekly demo | Junior owns one customer-visible slice early | PM owns the risk register and decision gates.",
     Inches(0.5),
-    Inches(5.95),
-    Inches(12.3),
-    Inches(0.58),
     color=TEAL,
 )
+slides_meta.append("Gaps & governance")
+
+# 14. Business value (concise with metrics)
+slide = blank_slide(prs)
+add_title(slide, "Where this creates value", prs, size=28)
+add_metric_card(slide, Inches(0.55), Inches(1.35), Inches(4.0), Inches(1.1), "Broadcasters", "Best first market — visual proof matters", accent=ACCENT, fill=SOFT_ORANGE)
+add_metric_card(slide, Inches(4.72), Inches(1.35), Inches(4.0), Inches(1.1), "Clubs & scouts", "Second market — needs stronger tracking", accent=TEAL, fill=SOFT_TEAL)
+add_metric_card(slide, Inches(8.89), Inches(1.35), Inches(3.86), Inches(1.1), "Adjacent", "Retail, stadium ops, PPE compliance", accent=DARK, fill=SOFT_BLUE)
+add_image(slide, asset_path("sample_frame.png"), Inches(0.4), Inches(2.75), width=Inches(6.0))
+add_card(
+    slide,
+    Inches(6.7),
+    Inches(2.75),
+    Inches(6.0),
+    Inches(3.65),
+    "Client context",
+    [
+        "Batch analytics for replay tagging and post-match reporting.",
+        "Density and pressure proxies for scouting and opposition prep.",
+        "Same detection primitives apply to retail occupancy and stadium ops.",
+        "Start with the cheapest proof of value; scale only after validation.",
+    ],
+    accent=TEAL,
+    fill=SOFT_TEAL,
+    body_size=12,
+)
+slides_meta.append("Business value")
+
+# 15. Roadmap (image-driven)
+slide = blank_slide(prs)
+add_title(slide, "12-week delivery roadmap", prs, size=28)
+add_image(slide, asset_path("roadmap.png"), Inches(0.8), Inches(1.15), width=Inches(11.7))
+add_metric_card(slide, Inches(0.55), Inches(5.85), Inches(2.9), Inches(1.0), "Week 1", "Lock metric + eval harness", accent=DARK, fill=SOFT_BLUE)
+add_metric_card(slide, Inches(3.65), Inches(5.85), Inches(2.9), Inches(1.0), "Week 4", "MVP demo on real clips", accent=ACCENT, fill=SOFT_ORANGE)
+add_metric_card(slide, Inches(6.75), Inches(5.85), Inches(2.9), Inches(1.0), "Week 8", "Tracking + robustness", accent=TEAL, fill=SOFT_TEAL)
+add_metric_card(slide, Inches(9.85), Inches(5.85), Inches(2.9), Inches(1.0), "Week 12", "Pilot-ready deployment", accent=ACCENT, fill=SOFT_YELLOW)
 slides_meta.append("Roadmap")
 
-# Slide 17
+# 16. Team acceleration (concise)
 slide = blank_slide(prs)
-add_title(slide, "Week 1: how a senior engineer accelerates a 3-person team", prs)
-add_accent_bar(slide, prs)
-add_card(
-    slide,
-    Inches(0.5),
-    Inches(1.55),
-    Inches(4.0),
-    Inches(4.1),
-    "Senior ML",
-    [
-        "Own the architecture, evaluation policy, and the highest-risk model decisions.",
-        "Pair on the first new feature and review PRs the same day.",
-        "Keep the repo and the story presentation-ready every week.",
-    ],
-    accent=ACCENT,
-    fill=SOFT_ORANGE,
-)
-add_card(
-    slide,
-    Inches(4.67),
-    Inches(1.55),
-    Inches(4.0),
-    Inches(4.1),
-    "Junior ML",
-    [
-        "Own one customer-visible slice early: reporting, instrumentation, or dashboard output.",
-        "Learn by extending a working repo, not by bootstrapping from zero.",
-        "Take ownership of at least one production-facing feature by mid-project.",
-    ],
-    accent=TEAL,
-    fill=SOFT_TEAL,
-)
-add_card(
-    slide,
-    Inches(8.83),
-    Inches(1.55),
-    Inches(4.0),
-    Inches(4.1),
-    "Project manager",
-    [
-        "Secure data access, stakeholder time, and decision owners.",
-        "Own demo cadence, risk register, and scope discipline.",
-        "Make sure the team is optimizing for customer value, not just for model quality.",
-    ],
-    accent=DARK,
-    fill=SOFT_BLUE,
-    title_color=DARK,
-)
+add_title(slide, "How to kick-start a 3-person team", prs, size=28)
+add_card(slide, Inches(0.55), Inches(1.25), Inches(3.95), Inches(1.7), "Senior ML", ["Own architecture and evaluation. Pair on first feature. Review PRs same-day."], accent=ACCENT, fill=SOFT_ORANGE, body_size=12)
+add_card(slide, Inches(4.7), Inches(1.25), Inches(3.95), Inches(1.7), "Junior ML", ["Own one visible slice from day one. Learn by extending, not bootstrapping."], accent=TEAL, fill=SOFT_TEAL, body_size=12)
+add_card(slide, Inches(8.85), Inches(1.25), Inches(3.9), Inches(1.7), "Project manager", ["Secure data access and stakeholder time. Own demo cadence and scope control."], accent=DARK, fill=SOFT_BLUE, title_color=DARK, body_size=12)
+add_image(slide, asset_path("roadmap.png"), Inches(0.8), Inches(3.15), width=Inches(11.7))
 add_callout(
     slide,
-    "Week 1 rituals: alignment workshop, success-metric owner, CI ready, first paired feature selected, and one demo date already on the calendar.",
+    "Week 1 ends with: runnable baseline, named success metric, first customer demo scheduled.",
+    Inches(0.55),
+    Inches(6.35),
+    Inches(12.2),
     Inches(0.5),
-    Inches(6.0),
-    Inches(12.3),
-    Inches(0.7),
-    color=TEAL,
+    color=ACCENT,
 )
-slides_meta.append("Team model")
+slides_meta.append("Team acceleration")
 
-# Slide 18
-slide = blank_slide(prs)
-add_title(slide, "Top delivery risks and mitigations", prs)
-add_accent_bar(slide, prs)
-risk_color = RGBColor(0x9B, 0x2B, 0x2B)
-add_card(
-    slide,
-    Inches(0.5),
-    Inches(1.55),
-    Inches(6.05),
-    Inches(2.25),
-    "Data rights and labels",
-    [
-        "Risk: no permission to use representative footage, or no eval set.",
-        "Mitigation: lock data access and a small labeled holdout in Phase 0.",
-    ],
-    accent=risk_color,
-    fill=SOFT_RED,
-    title_color=risk_color,
-)
-add_card(
-    slide,
-    Inches(6.78),
-    Inches(1.55),
-    Inches(6.05),
-    Inches(2.25),
-    "Model robustness",
-    [
-        "Risk: scene cuts, kit similarity, or non-green surfaces break assumptions.",
-        "Mitigation: add scene-cut handling, tracking, and confidence-based fallbacks before scale-up.",
-    ],
-    accent=risk_color,
-    fill=SOFT_RED,
-    title_color=risk_color,
-)
-add_card(
-    slide,
-    Inches(0.5),
-    Inches(4.1),
-    Inches(6.05),
-    Inches(2.25),
-    "Cost and latency creep",
-    [
-        "Risk: the team jumps too quickly to live inference.",
-        "Mitigation: keep batch as the default offer and make low-latency service a later upsell.",
-    ],
-    accent=risk_color,
-    fill=SOFT_RED,
-    title_color=risk_color,
-)
-add_card(
-    slide,
-    Inches(6.78),
-    Inches(4.1),
-    Inches(6.05),
-    Inches(2.25),
-    "Scope creep and dependency risk",
-    [
-        "Risk: tracking, OCR, tactical analytics, and dashboards all land before the MVP settles.",
-        "Mitigation: keep one decision gate per phase and write ownership down early.",
-    ],
-    accent=risk_color,
-    fill=SOFT_RED,
-    title_color=risk_color,
-)
-slides_meta.append("Risks")
-
-# Slide 19
+# 18. Recommendation
 slide = blank_slide(prs)
 add_title(slide, "Recommendation and next steps", prs)
-add_accent_bar(slide, prs)
+
 add_card(
     slide,
     Inches(0.5),
-    Inches(1.4),
-    Inches(12.3),
-    Inches(0.95),
+    Inches(1.6),
+    Inches(12.25),
+    Inches(1.0),
     "Bottom line",
     [
-        "Demo the soccer PoC live, then position the sensor case as the next high-value ML project."
+        "Start with video analytics to prove value quickly, position sensor analytics as the next high-value engagement."
     ],
     accent=ACCENT,
     fill=SOFT_ORANGE,
-    title_size=15,
-    body_size=14,
+    title_color=ACCENT,
+    body_size=12,
 )
 add_card(
     slide,
     Inches(0.5),
-    Inches(2.7),
-    Inches(4.0),
-    Inches(3.0),
-    "1. Show today",
+    Inches(3.1),
+    Inches(3.95),
+    Inches(2.3),
+    "What we deliver today",
     [
-        "Annotated frame and video.",
-        "How the output changed after targeted engineering fixes.",
-        "Why batch-first is the right first product shape.",
+        "Working PoC with annotated video, CSV, and summary artifacts.",
+        "Clear architecture with explicit tradeoffs and alternatives considered.",
+        "A realistic, cost-controlled batch-first deployment path.",
     ],
     accent=ACCENT,
     fill=SOFT_ORANGE,
+    body_size=11,
 )
 add_card(
     slide,
     Inches(4.67),
-    Inches(2.7),
-    Inches(4.0),
-    Inches(3.0),
-    "2. Ask next",
+    Inches(3.1),
+    Inches(3.95),
+    Inches(2.3),
+    "What we need from you",
     [
-        "Representative customer clips and data rights.",
-        "One named success-metric owner.",
-        "A two-week sprint to build the eval set and pilot definition.",
+        "Representative clips with confirmed data rights.",
+        "One named owner for the success metric.",
+        "Agreement on pilot scope, evaluation protocol, and a two-week sprint to build the eval set.",
     ],
     accent=TEAL,
     fill=SOFT_TEAL,
+    body_size=11,
 )
 add_card(
     slide,
-    Inches(8.83),
-    Inches(2.7),
-    Inches(4.0),
-    Inches(3.0),
-    "3. Build next",
+    Inches(8.84),
+    Inches(3.1),
+    Inches(3.95),
+    Inches(2.3),
+    "What we build next",
     [
-        "Tracking for persistent identities.",
-        "More robust team embeddings and scene-cut handling.",
-        "A monitored pilot surface for real users.",
+        "Tracking for persistent identity, scene-cut handling, and robust team embeddings.",
+        "Pilot-facing monitoring, runbook, and handover artifacts.",
+        "Sensor analytics as the next high-value engagement once expert access is secured.",
     ],
     accent=DARK,
     fill=SOFT_BLUE,
     title_color=DARK,
-)
-add_callout(
-    slide,
-    "That shows ML depth, software judgment, business context, and a credible path from PoC to pilot.",
-    Inches(0.5),
-    Inches(6.08),
-    Inches(12.3),
-    Inches(0.58),
-    color=TEAL,
+    body_size=11,
 )
 slides_meta.append("Recommendation")
 
-# Slide 20
+# 19. Q&A
 slide = blank_slide(prs, bg=DARK)
-add_text(slide, "Thank you", Inches(0.7), Inches(2.4), Inches(12), Inches(0.9), size=54, color=WHITE, bold=True)
-add_text(slide, "Questions?", Inches(0.7), Inches(3.7), Inches(12), Inches(0.6), size=28, color=ACCENT, bold=True)
-add_text(slide, "Demo artifact: sports_analytics/output/annotated_video.mp4", Inches(0.7), Inches(4.75), Inches(12), Inches(0.4), size=16, color=WHITE)
+add_text(slide, "Thank you", Inches(0.7), Inches(2.35), Inches(12), Inches(0.9), size=54, color=WHITE, bold=True)
+add_text(slide, "Questions?", Inches(0.7), Inches(3.65), Inches(12), Inches(0.6), size=28, color=ACCENT, bold=True)
+add_text(slide, "Deepak Mishra | ML6", Inches(0.7), Inches(4.72), Inches(12), Inches(0.35), size=16, color=WHITE)
 slides_meta.append("Q&A")
 
 total = len(prs.slides)
-divider_indices = {i for i, name in enumerate(slides_meta, start=1) if "divider" in name.lower() or name == "Title" or name == "Q&A"}
-skip_footer = {1, total} | divider_indices
 for i, slide in enumerate(prs.slides, start=1):
-    if i in skip_footer:
+    if slides_meta[i - 1] in {"Title", "Divider", "Q&A"}:
         continue
     add_footer(slide, i, total, prs)
 
-SPEAKER_NOTES = [
+speaker_notes = [
     # 1. Title
-    "Thank you for the time. Quick framing: this is the senior ML engineer challenge, and I'll spend roughly 25 minutes walking through how I'd approach it as an ML6 consultant, not as a research talk. I implemented use case 2, the soccer video analytics, and I'll show that working end to end. I'll also cover use case 1 conceptually because the methodology choices there matter. Throughout I'll be explicit about why each technique was picked, what was considered as an alternative, what tradeoffs were accepted, and how each decision plays out at scale, cost, and operations. We'll close on a 12-week delivery plan with one decision gate per phase.",
-    # 2. Executive summary
-    "One slide that sets up everything. The recommendation is to implement use case 2 for the PoC and position use case 1 as the next higher-value project once the customer can free up domain experts. What is proven today: a visible end-to-end pipeline producing an annotated video, a per-frame CSV, and a summary file, plus targeted engineering judgment that materially improved the output. What still needs a pilot: persistent tracking, scene cuts, and proof that the metric actually shifts a decision. The alignment asks for a kickoff: representative clips, one named success-metric owner, and agreement that batch-first is the right first deployment shape. If we agree on those three, we have a 12-week path to a pilot-ready system.",
-    # 3. Challenge framing
-    "Before either use case, the way ML6 reads any client problem: four lenses. AI/ML - pick the formulation that matches the supervision available, not the algorithm that sounds smartest. Software/cloud - ship reproducible artifacts, make the serving shape and cost surface legible early. Business - every model lands on a stakeholder, a workflow, and a value hypothesis, or it is just a demo. Communication - keep the story easy to present in 25 minutes; show what is proven and what still needs validation. The rest of the deck answers each lens explicitly, to keep technical novelty subordinate to customer value.",
-    # 4. Prioritization
-    "Why use case 2 for the implementation, not use case 1? Three reasons. First, visual proof - when output is overlaid on video, the audience can judge usefulness in seconds. With sensor clustering, you need a domain expert to evaluate the result, which isn't available in a 25-minute interview. Second, use case 2 exercises a broader ML6 skill set in one PoC: CV, feature design, evaluation, artifacts, deployment shape. Third, use case 1 is genuinely a strong commercial project - interpretable failure-mode taxonomy with human-in-the-loop expert review - but the real work there is the people loop, not the algorithm choice. So: demo use case 2 now, propose use case 1 as the next project.",
-    # 5. Solution overview (MECE)
-    "Engagement at a glance. Five layers any ML6 PoC should answer explicitly. Model layer: detection, jersey embedding, team clustering, smoothing. Evaluation layer: holdout clips, regression suite, human review. Serving layer: batch first, near real-time later, premium live last. Ops layer: model registry, versioned runs, drift alerts, runbook. Governance layer: data rights, PII, responsible AI, audit. The point is MECE: nothing important falls outside one of these buckets, and each of the next slides deep-dives one of them. Every technical decision I'll discuss has alternatives, tradeoffs, and cost or operational consequences spelled out.",
-    # 6. UC1 overview
-    "Use case 1: 40 expert-labeled breakdowns out of 1,600. The temptation is to call this anomaly detection. The real question is different - the customer wants named failure reasons, not anomaly scores, because maintenance teams need to act on them. So the formulation should be semi-supervised: use the 40 labels as seeds, propagate via graph-based label spreading, run active learning on low-confidence points. The most valuable output is a ranked root-cause shortlist with calibrated confidence, not a 95% cluster-purity number. Trust matters more than accuracy here - a wrong label that an engineer accepts is worse than no label at all.",
-    # 7. UC1 delivery path
-    "Three engineering blocks for use case 1. Block one - features on breakdown windows: pre-failure statistical features, spectral features for rotating-equipment signatures, shape features per sensor. Block two - the learning loop: KMeans or HDBSCAN seeded with the 40 labels, label spreading on the similarity graph, low-confidence points sent back to experts. Block three - success metrics: macro-F1 via cross-validation on the 40, confidence coverage on the unlabeled 1,560, expert accept rate in the loop, and a value hypothesis tied to downtime reduction. Critically: week one locks the failure taxonomy and evaluation policy before anyone argues which algorithm to use.",
-    # 8. UC2 divider
-    "Pivoting now to the chosen implementation: soccer video analytics. The next slides walk through PoC goals, the architecture, the data flow, the engineering decisions that materially moved the output, the evaluation strategy, and the operational layer.",
-    # 9. UC2 criteria
-    "Six lenses on what success means for the PoC. Business question: count players per team on screen. PoC outputs: annotated video, per-frame CSV, summary text. Customer value: pressure, shape, and density proxies broadcasters or clubs can act on. Technical success: stable counts, no obvious spectator false positives, explicit known failure modes. Engineering success: reproducible run, durable artifacts, automated tests around key logic. Commercial success: enough signal to justify a tracked pilot rather than another demo. Not all 'must hit' - these are the lenses we use to judge readiness for next steps.",
-    # 10. UC2 architecture
-    "The architecture, by design, is a two-pass batch pipeline. Pass one detects and featurizes - runs YOLO detection, builds a jersey embedding per detection, fits team clusters globally across the clip. Pass two renders and reports - applies team identities, smooths counts, writes artifacts. Three design choices matter. Batch first - much cheaper to validate the metric without GPU streaming pressure. Classify teams globally rather than per frame - this kills the per-frame flipping problem. Analyst-friendly artifacts, not just a notebook figure. Alternative considered: end-to-end live streaming pipeline - rejected because we haven't proven the metric is decision-useful yet.",
-    # 11. Data flow
-    "Where the data actually lives. Source clip in MP4, sampled at 10 fps. Each frame goes through YOLOv8s with person class and confidence threshold 0.4. In parallel, an HSV pitch mask is computed; a spectator filter requires the detection's foot-line to sit on the mask. Surviving detections get a jersey embedding from a central torso strip with grass pixels masked before the histogram is built. Embeddings cluster globally - KMeans, k=3 - into Team A, Team B, and 'other' for referees. Counts per frame are then smoothed with a centered rolling window. Three durable artifacts come out. Intermediate features TTL is seven days; the input clip is retained for audit.",
-    # 12. UC2 key decisions
-    "Three engineering decisions with explicit before-and-after. Spectator removal - naive run counted people behind the boards as players; fix: foot-line on the pitch mask; effect: total count dropped from 7.0 to 5.7 per frame, much closer to the visible-pitch expectation. Jersey signal - the original embedding mixed jersey color with grass, crowd, and sky; fix: central torso strip with grass masked from the histogram; effect: red jerseys stopped splitting across two clusters. Temporal smoothing - single-frame misses created visible flicker; centered rolling window cleaned both the overlay and the CSV. Each fix took less than half a day to implement.",
-    # 13. UC2 proof
-    "What is tangible right now. A 60-second clip, 600 frames at 10 fps. Average counts: 2.9 team A, 2.8 team B - visually plausible and close to balanced as expected. Three deliverables come out of one run: an annotated video for visual QA, frame_stats.csv for any downstream dashboard or analytics, and summary.txt for a fast readout. A test suite of 21 tests passes after a small fix on local weights resolution, covering the pitch mask, team identity stability, and smoothing. The point: this is not a notebook. Someone who didn't build it can run it and inspect the output.",
-    # 14. Evaluation strategy
-    "How we know the model is good enough to put in front of a customer. Per-frame metric: MAE on team counts against hand-labeled frames; we target under 0.7 players. Per-clip metric: mean counts plus stability - variance per second. Holdout protocol: three clips from different broadcast styles, never used in tuning, opened only at gate reviews. Regression suite: about fifty anchor frames with known ground truth, runs on every pull request - catches silent regressions. Human review loop: weekly analyst spot-check; disagreements feed back as labels. Alternative considered: detection-box precision and recall - rejected because they don't capture downstream metric usefulness. We measure what the customer acts on.",
-    # 15. UC2 limits
-    "Honest about where this stops. Good enough for the demo: counts are visually plausible, the spectator filter removes obvious false positives, artifacts are usable. Not yet production grade: no persistent tracking across occlusions, so a player who disappears and reappears can be miscounted; scene cuts can break the clip-global team identity and we don't detect them yet; the three-cluster assumption simplifies things - a third kit or unusual colors will break it; the pitch-color mask assumes a green pitch, which doesn't hold for all lighting or surfaces. None of these are deal-breakers - they are known and have engineering answers in the roadmap.",
-    # 16. Production path
-    "Three deployment stages, each justified separately. Stage one: batch pilot. A containerized job after the match. Cheapest path to validate whether the metric actually changes a decision. Right starting point for almost every commercial context. Stage two: near real-time. Stream detections, update counts every few seconds, expose a small dashboard. Useful for live operations desks. Stage three: premium live product. Sub-second overlays for broadcast graphics - commercially the most attractive, operationally much stricter. The recommendation: don't go past stage one until the metric is proven decision-useful. Cheapest insurance against building real-time infrastructure for output nobody acts on.",
-    # 17. MLOps & observability
-    "Production-grade ops from day one, not bolted on at handover. Versioning: each run has a manifest of clip ID, weights hash, config hash, code SHA - reproducible by design. Model registry: MLflow or Vertex Registry; only models passing the eval gate get promoted. Drift detection: a Kolmogorov-Smirnov test on per-clip count distributions against a rolling baseline; alerts if the distribution shifts. Latency budget: batch under 0.3x real-time, near real-time under two seconds end to end. Alerting: detection rate collapse, pitch-mask precision drop, or distribution shift pages on-call. Retraining triggered by drift or a new broadcast style. Cost note: GPU only during the inference window.",
-    # 18. Security & governance
-    "Governance is part of the MVP, not phase three. Data rights: clip licensing tracked per source; written agreement before any pilot starts. PII: crowd faces caught by the person detector; if any artifact leaves the customer environment, faces are blurred and never persisted unblurred. Responsible AI: the system informs, it doesn't decide; counts show confidence; the model card publishes known failures - kit similarity, scene cuts, non-green surfaces. Audit trail: every artifact carries a run-id resolving to model, config, and input - reproducible from inputs alone. Access control: customer-scoped buckets, IAM roles, no shared service-account keys. This is what makes a PoC defensible if procurement, legal, or compliance reviews it - and they will.",
-    # 19. Commercial path
-    "Where the value is, where to start. Broadcasters and media: live density overlays, replay tagging, automated graphics - fast visual proof matters, so this is the best first deployment context. Clubs and scouting: formation density and pressure proxies - this needs stronger tracking and evaluation before it becomes core workflow. Fan products: second-screen experiences and recaps once the metric is trusted - a follow-on path. Adjacent industries: the same primitives - detection, masking, density - apply to retail occupancy, stadium ops, and PPE compliance. Sports is the cleanest story for this challenge and this PoC. Recommendation across all of these: batch analytics first, then decide whether live inference is worth the operational complexity.",
-    # 20. Delivery divider
-    "Now we get into the plan: 12 weeks, three people, every phase ending with something the team and the customer can inspect. The structure is one decision gate per phase, weekly demos throughout.",
-    # 21. Roadmap
-    "The 12-week plan. Phase 0, weeks 0-1: lock the success metric, lock data access, stand up CI, build the first reproducible baseline. Exit gate: agreed eval harness and kickoff readout. Phase 1, weeks 2-4: ship the MVP pipeline with a usable interface, weekly customer demos on real clips. Exit gate: reproducible MVP with a feedback loop. Phase 2, weeks 5-8: add tracking and stronger team identity, handle scene cuts and referees. Exit gate: accuracy materially better than MVP. Phase 3, weeks 9-12: serving, monitoring, pilot-facing view, runbook and handover. Exit gate: pilot-ready deployment option. Weekly demos throughout. PM owns the risk register; the junior owns at least one customer-visible slice early.",
-    # 22. Team model
-    "How to accelerate a 3-person team in week one. Senior ML engineer - owns the architecture, evaluation policy, and highest-risk model decisions, pairs on the first new feature, reviews PRs same day, keeps the repo and the story presentation-ready every week. Junior ML engineer - owns one customer-visible slice early: reporting, instrumentation, or a dashboard output. Learns by extending a working repo, not bootstrapping from zero, and takes ownership of at least one production-facing feature by mid-project. Project manager - secures data access, stakeholder time, and named decision owners; runs demo cadence and risk register; keeps the team optimizing for customer value, not for model quality in isolation.",
-    # 23. Risks
-    "Four delivery risks with pre-emptive mitigations. Data rights and labels - risk: no permission for representative footage, or no eval set; mitigation: lock data access and a small labeled holdout in phase zero. Model robustness - risk: scene cuts, kit similarity, non-green surfaces break assumptions; mitigation: scene-cut handling, tracking, and confidence-based fallbacks before any scale-up. Cost and latency creep - risk: jumping too fast to live inference; mitigation: batch as the default offer; near real-time is a later upsell. Scope creep - risk: tracking, OCR, dashboards all landing before the MVP settles; mitigation: one decision gate per phase, written ownership, a PM whose job is saying 'not this sprint.'",
-    # 24. Recommendation
-    "Bottom line in one sentence: demo the soccer PoC live, then position the sensor case as the next higher-value ML project. Three things to leave with. Show today: the annotated frame and video, the engineering decisions that moved the output, and why batch-first is the right starting deployment shape. Ask next: representative customer clips with data rights, one named success-metric owner, a two-week sprint to build the eval set and the pilot definition. Build next: tracking for persistent identities, robust team embeddings, scene-cut handling, and a monitored pilot surface for real users. Together that's ML depth, software judgment, business context, and a credible PoC-to-pilot path.",
-    # 25. Q&A
-    "Thanks for the time. Happy to take questions on any of the technical choices, the eval strategy, the governance posture, the team model, or the commercial framing. The demo artifact path is in the footer. Also happy to dig deeper on use case 1 if useful.",
+    (
+        "Thank you all for your time today. I'm Deepak, and over the next twenty-five "
+        "minutes I want to walk you through how I'd approach these two use cases — not "
+        "just the ML, but the full picture: architecture, engineering trade-offs, "
+        "deployment, and how a small team gets from zero to pilot.\n\n"
+        "For one of the two cases — video analytics — I've built a working proof of "
+        "concept that produces real, inspectable output. I'll show you the artifacts and "
+        "the decisions behind them. For sensor analytics, I'll share how I'd frame the "
+        "problem and what a credible delivery looks like.\n\n"
+        "Let's start with how I structured my thinking."
+    ),
+    # 2. Evaluation lenses
+    (
+        "Before diving into either use case, I want to be upfront about the lens I apply "
+        "to any ML engagement. I think a strong solution has to hold up across four "
+        "dimensions.\n\n"
+        "First, the ML itself — are we picking the right formulation for the data and "
+        "supervision we actually have? Second, engineering — does this run in production, "
+        "or is it a notebook that works on my laptop? Third, business value — can a "
+        "stakeholder see themselves using this, and does the sequencing make financial "
+        "sense? And fourth, communication — are we being honest about what's proven and "
+        "what's still a hypothesis?\n\n"
+        "I've structured this entire presentation around these four lenses. We'll compare "
+        "both use cases through them, make a recommendation on where to start, and then "
+        "go deeper on the PoC: architecture, engineering decisions, deployment, governance, "
+        "and a twelve-week delivery roadmap."
+    ),
+    # 3. Use-case choice
+    (
+        "So we have two opportunities on the table, and I want to be clear about why I "
+        "recommend starting with video analytics.\n\n"
+        "Sensor analytics is commercially strong — if you can tell a maintenance team "
+        "why a machine broke down, that changes action. But it's constrained by something "
+        "we can't control right now: expert availability. We have forty labels out of "
+        "sixteen hundred breakdowns. The ML framing is semi-supervised, not pure "
+        "clustering, and proving it works requires domain experts to validate the output. "
+        "That makes it a slower path to proof.\n\n"
+        "Video analytics is the opposite. The output is visual — you press play and you "
+        "see whether it's working. It exercises the full ML engineering stack in a single "
+        "PoC: model selection, feature engineering, artifact generation, and deployment "
+        "design. And it gives us something to put in front of a customer in week one.\n\n"
+        "My recommendation: start here, prove the team and the process work, then pursue "
+        "sensor analytics as the next engagement once we've secured expert time."
+    ),
+    # 4. UC1 framing
+    (
+        "Before we move on, let me share how I'd actually frame the sensor problem — "
+        "because the framing matters more than the algorithm choice.\n\n"
+        "The naive read is: cluster sixteen hundred breakdowns and find groups. But we "
+        "have forty expert labels, and that changes the problem entirely. This isn't "
+        "unsupervised exploration — it's semi-supervised root-cause discovery. Those "
+        "forty labels are anchors that should shape the neighbourhood structure of the "
+        "clustering.\n\n"
+        "The right output isn't a set of abstract clusters with silhouette scores. It's "
+        "a ranked shortlist of likely failure modes for the unlabeled cases, with "
+        "confidence scores, and a queue of low-confidence cases routed back to the expert "
+        "for review. That's what creates value — faster diagnosis and more targeted "
+        "maintenance.\n\n"
+        "You can see on the right a sketch of the pipeline: feature engineering from the "
+        "twenty sensor channels, label propagation using the forty anchors, and a review "
+        "loop that improves the taxonomy over time."
+    ),
+    # 5. UC1 solution
+    (
+        "Zooming in on what I'd actually build — three pillars.\n\n"
+        "On the ML side, the first step is feature engineering on the twenty sensor "
+        "channels. Each breakdown is a multivariate time series, so I'd extract fixed-"
+        "length windows around each event and compute derived features: rolling trend, "
+        "variance, spectral energy via FFT, and pairwise cross-sensor correlation. That "
+        "gives us a dense feature vector per breakdown that captures both the shape and "
+        "the interaction patterns across sensors.\n\n"
+        "For the learning algorithm, the key insight is that we're not doing unsupervised "
+        "clustering — we have forty labeled anchors. So I'd use scikit-learn's Label "
+        "Propagation or Label Spreading, which builds a k-nearest-neighbour graph over "
+        "all sixteen hundred points and propagates the known labels through the graph "
+        "based on feature similarity. The forty labels shape the neighbourhood structure. "
+        "Each unlabeled point gets a soft probability distribution over failure types, "
+        "not just a hard assignment — and that confidence score is what drives the review "
+        "queue. Points below a confidence threshold get routed back to the domain expert.\n\n"
+        "For evaluation, I'd leave-one-out cross-validate on the labeled forty for "
+        "macro-F1, but the real north star is expert acceptance rate. If the domain "
+        "expert looks at your proposed groupings and says 'that's wrong,' purity scores "
+        "don't matter.\n\n"
+        "Now let's go deep on the use case I actually built."
+    ),
+    # 6. Divider
+    (
+        "So that's the landscape for both use cases. Now I want to shift gears and show "
+        "you what I actually built for the video analytics PoC. This is working code — "
+        "not slides about what we could do, but artifacts you can inspect right now."
+    ),
+    # 7. UC2 objective
+    (
+        "Let me ground this in the business question first, then explain how the ML "
+        "actually solves it.\n\n"
+        "Customer B wants to know: how many players per team are visible on screen at "
+        "the same time? That sounds simple, but it decomposes into three ML sub-problems: "
+        "detect all players, figure out which team each one belongs to, and produce stable "
+        "counts that don't flicker frame to frame.\n\n"
+        "My solution is a two-pass pipeline. In Pass 1, I run YOLOv8s — a pretrained "
+        "object detector from the Ultralytics library — on every frame to find people. "
+        "I chose the 's' variant over the lighter 'nano' model because it catches players "
+        "at distance that nano misses. Each detection goes through a filtering cascade: "
+        "confidence above zero point five five, minimum bounding box height, sane aspect "
+        "ratio, and critically — a pitch-mask check that verifies the person's feet are "
+        "on the green field. That last filter is what removes spectators, coaches, and "
+        "ball-boys without any model fine-tuning.\n\n"
+        "For each surviving detection, I extract a colour histogram from the jersey area "
+        "and collect all of them across the entire video. Then I run K-means clustering "
+        "with k equals three — two teams plus an 'other' bucket for keepers and referees. "
+        "The reason I cluster globally, not per-frame, is that it keeps team identity "
+        "stable: Team A stays Team A throughout the clip.\n\n"
+        "Pass 2 re-reads the video, applies the team labels, smooths the counts with a "
+        "rolling average, and writes out three artifacts: annotated video, frame-level "
+        "CSV, and a text summary."
+    ),
+    # 8. UC2 proof
+    (
+        "Here's what one pipeline run actually produces — and let me walk you through "
+        "what you're looking at.\n\n"
+        "On the left, a frame from the annotated video. Each bounding box is colour-coded "
+        "by team — red for Team A, orange for Team B, yellow for the 'other' bucket which "
+        "catches keepers and referees. The label above each box shows the team assignment "
+        "and the YOLOv8 confidence score. The overlay at the top shows the smoothed "
+        "per-team count in real time.\n\n"
+        "On the right, the time-series chart generated from frame_stats.csv. The top plot "
+        "shows raw versus smoothed counts — you can see the smoothing removes the spikes "
+        "without lagging real changes. The bottom plot is a stacked view showing team "
+        "composition over time.\n\n"
+        "The numbers: six hundred frames, ten FPS, averaging five point seven total "
+        "players per frame. Teams are balanced at roughly two point nine each — that's "
+        "expected for broadcast footage that follows play. The K-means clustering "
+        "assigned the largest cluster as Team A, second-largest as Team B, and the "
+        "smallest group as 'other.' Those assignments hold across the entire clip because "
+        "the clustering was done globally, not per frame.\n\n"
+        "All three artifacts — video, CSV, and summary — come from a single command. "
+        "No manual step. That's what makes this deployable."
+    ),
+    # 9. Cloud architecture
+    (
+        "Let me show you how this moves from my laptop to a real deployment.\n\n"
+        "The architecture is designed around GCP. Videos land in Cloud Storage, which "
+        "triggers a Cloud Run or Vertex AI Pipeline job. The inference runs in two passes "
+        "— the first pass detects players and extracts jersey features across every frame, "
+        "then we cluster globally for stable team identity, and the second pass annotates "
+        "and writes output. Versioned artifacts go back to Storage, results flow into "
+        "BigQuery for analysis and a dashboard for stakeholders.\n\n"
+        "Underneath, there's an operations layer that matters as much as the ML. A model "
+        "registry so we know exactly which weights produced which output. CI/CD that gates "
+        "every pull request. Monitoring for drift detection — if team counts suddenly spike "
+        "on new footage, we want to know whether the footage changed or the model "
+        "degraded.\n\n"
+        "Everything is containerised, provisioned with Terraform, and scoped per customer "
+        "with IAM. The local pipeline is already structured to slot into this."
+    ),
+    # 10. Engineering impact
+    (
+        "Now, here's what I think separates a good ML project from a great one: the "
+        "engineering decisions that happen after you pick the model.\n\n"
+        "I want to highlight three specific fixes that had more impact than the detector "
+        "choice itself.\n\n"
+        "First, the pitch-foot filter. I built an HSV-based mask of the green pitch and "
+        "check whether each detection's feet are actually on the field. That single filter "
+        "dropped the average count from seven down to five point seven — it removed "
+        "spectators, coaches, and ball-boys without any model fine-tuning.\n\n"
+        "Second, jersey histograms. Instead of using mean RGB to identify teams — which "
+        "collapses on striped jerseys and logos — I extract a sixteen-by-eight "
+        "hue-saturation histogram from the central torso strip, with grass pixels masked "
+        "out. Cluster split rate dropped from thirty-eight percent to four percent. Team "
+        "identity stays stable.\n\n"
+        "Third, temporal smoothing. A five-frame centred rolling average removes "
+        "single-frame flicker without lagging real changes. The result is a clean overlay "
+        "and a CSV that's actually usable for analysis.\n\n"
+        "All three improvements are measured, not anecdotal."
+    ),
+    # 11. Deployment path
+    (
+        "For deployment, I'm recommending a batch-first strategy. Let me explain why.\n\n"
+        "It's tempting to jump to real-time streaming, but that's premature. The first "
+        "thing we need to prove is whether the metric itself is useful to the customer. "
+        "Batch processing lets us validate that. Upload a clip, run the pipeline, get "
+        "artifacts back. The customer reviews them, tells us what's working and what's "
+        "not, and we iterate.\n\n"
+        "From a cost perspective, batch is predictable. GPU only spins up during "
+        "inference. Artifacts are versioned in Cloud Storage from day one, so every "
+        "result is reproducible and auditable.\n\n"
+        "The chart on the left shows the smoothed team counts over time — stable, "
+        "balanced, and free of the flicker you'd see in raw frame-by-frame detection.\n\n"
+        "The path forward: batch for validation, near-real-time for pilot customers who "
+        "prove the metric drives decisions, and full streaming only when the economics "
+        "justify the infrastructure investment."
+    ),
+    # 12. Gaps & governance
+    (
+        "I want to be straightforward about what this PoC does not do yet, and how I "
+        "think about risk and governance.\n\n"
+        "On the technical side, four known gaps. We don't have persistent tracking across "
+        "occlusions — if a player disappears behind another and reappears, we count them "
+        "as new. Camera cuts can reset team identity. Third kits or unusual jersey colours "
+        "reduce clustering stability. And the green-pitch assumption needs broadening for "
+        "artificial turf or poor lighting.\n\n"
+        "Each of these is bounded and has a clear solution path on the roadmap.\n\n"
+        "On governance — and I want to emphasise this — it's built into the MVP, not "
+        "bolted on later. Data rights are tracked with written agreements before any "
+        "pilot. Faces are blurred in externally shared artifacts. Every output carries a "
+        "run ID that traces back to the exact model version, configuration, and input. "
+        "And the system is informational — it surfaces data for humans to interpret, it "
+        "does not make decisions autonomously."
+    ),
+    # 13. Business value
+    (
+        "Let me talk about where this creates commercial value.\n\n"
+        "Broadcasters are the natural first market. They already have the footage, they "
+        "need analytics for replay tagging and post-match reporting, and the visual "
+        "output speaks for itself in a sales conversation. You show someone the annotated "
+        "video, they immediately understand what the product does.\n\n"
+        "Clubs and scouts are the second market. Player density and distribution over "
+        "time become proxies for pressing intensity, defensive shape, and transition "
+        "quality. But this audience needs stronger tracking — persistent player identity, "
+        "not just per-frame counts. That's a Phase 2 capability.\n\n"
+        "Beyond sports, the same detection primitives apply to adjacent verticals: retail "
+        "occupancy, stadium crowd flow, industrial safety. The core engine is reusable.\n\n"
+        "The principle: start with the cheapest proof of value — broadcasters, batch "
+        "processing, existing footage. Scale only after the first customer validates that "
+        "the output changes how they work."
+    ),
+    # 14. Roadmap
+    (
+        "Here's the twelve-week delivery roadmap. I've structured it around decision "
+        "gates, not just milestones.\n\n"
+        "Weeks one through three are foundation. The single most important thing in week "
+        "one is locking the success metric with the customer — not detection accuracy in "
+        "a vacuum, but the metric they'll use to judge whether this is worth continuing. "
+        "We also build the evaluation harness so every subsequent change is measured.\n\n"
+        "Week four is the first real gate: an MVP demo on representative customer "
+        "footage. If the numbers don't convince the customer at this point, we know early "
+        "and can adjust scope.\n\n"
+        "Weeks five through eight add robustness: player tracking for persistent "
+        "identity, scene-cut handling, and expanded jersey embeddings. This is where the "
+        "junior engineer takes ownership of specific feature slices.\n\n"
+        "Weeks nine through twelve are deployment readiness: monitoring, alerting, a "
+        "runbook, and handover artifacts.\n\n"
+        "Each phase ends with an inspectable artifact and a go/no-go decision. No phase "
+        "requires committing to the next before seeing results."
+    ),
+    # 15. Team acceleration
+    (
+        "The challenge asked specifically how to kick-start a three-person team, so let "
+        "me address that directly.\n\n"
+        "The senior ML engineer — in this case, me — owns the architecture and the "
+        "evaluation framework. In week one, I pair with the junior on their first feature "
+        "to establish patterns and code standards. After that, I shift to review and "
+        "de-risking: same-day PR reviews, and I take on the parts with the highest "
+        "technical uncertainty.\n\n"
+        "The junior ML engineer owns a visible, end-to-end slice from day one. Not "
+        "busywork — a real feature like the smoothing module or the summary generator. "
+        "They learn by extending a working system, not by bootstrapping from scratch. "
+        "That builds confidence and velocity at the same time.\n\n"
+        "The project manager's job is to unblock us. They secure the two things that "
+        "stall ML projects: data access and stakeholder time. They own the demo cadence "
+        "— every two weeks, the customer sees working output — and they control scope so "
+        "we deliver what was promised.\n\n"
+        "By end of week one, the team has three things: a runnable baseline, a named "
+        "success metric, and the first customer demo on the calendar."
+    ),
+    # 16. Recommendation
+    (
+        "Let me bring it all together with three concrete takeaways.\n\n"
+        "What we deliver today: a working proof of concept with annotated video, "
+        "frame-level CSV, and summary artifacts. A clear architecture with explicit "
+        "trade-offs. And a realistic, cost-controlled deployment path that starts with "
+        "batch and scales with proven value.\n\n"
+        "What we need from you to move forward: representative video clips with confirmed "
+        "data rights. A named owner for the success metric — someone who will look at the "
+        "output and say 'this is useful' or 'this misses the point.' And alignment on "
+        "pilot scope.\n\n"
+        "What gets built next: persistent player tracking, scene-cut handling, and more "
+        "robust team embeddings. On the operations side, monitoring, a runbook, and "
+        "handover artifacts. And sensor analytics positioned as the follow-on engagement "
+        "once expert access is secured.\n\n"
+        "That's the path from PoC to pilot to production."
+    ),
+    # 17. Q&A
+    (
+        "Thank you. I'm happy to go deeper on any part of this — the technical choices "
+        "behind the detection pipeline, the governance framework, the deployment "
+        "architecture, the sensor analytics opportunity, or how I'd structure the first "
+        "sprint with the team.\n\n"
+        "What questions do you have?"
+    ),
 ]
 
-assert len(SPEAKER_NOTES) == total, (
-    f"SPEAKER_NOTES length {len(SPEAKER_NOTES)} != slide count {total}"
-)
-for slide, note in zip(prs.slides, SPEAKER_NOTES):
+assert len(speaker_notes) == total
+for slide, note in zip(prs.slides, speaker_notes):
     slide.notes_slide.notes_text_frame.text = note
 
 prs.save(OUT_PATH)
