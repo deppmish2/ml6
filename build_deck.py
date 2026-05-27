@@ -675,6 +675,12 @@ add_card(
 )
 slides_meta.append("UC2 proof")
 
+# 9b. ML pipeline detail
+slide = blank_slide(prs, bg=DARK)
+add_text(slide, "Two-pass ML pipeline", Inches(0.5), Inches(0.25), Inches(12), Inches(0.5), size=28, color=WHITE, bold=True)
+add_image(slide, asset_path("ml_pipeline_detail.png"), Inches(0.15), Inches(0.8), width=Inches(13.0))
+slides_meta.append("ML pipeline")
+
 # 10. Cloud architecture (broad view)
 slide = blank_slide(prs)
 add_title(slide, "End-to-end cloud architecture", prs, size=28)
@@ -1031,7 +1037,27 @@ speaker_notes = [
         "All three artifacts — video, CSV, and summary — come from a single command. "
         "No manual step. That's what makes this deployable."
     ),
-    # 9. Cloud architecture
+    # 9b. ML pipeline detail
+    (
+        "This diagram shows the full two-pass ML pipeline I built.\n\n"
+        "Pass 1 loops through every frame at ten FPS. For each frame, detect_players "
+        "runs YOLOv8s and applies the filtering cascade — confidence, height, aspect "
+        "ratio, and the pitch-mask foot check via build_pitch_mask. Surviving detections "
+        "get a jersey histogram extracted from the central torso strip with grass pixels "
+        "masked out — that's extract_jersey_histogram, producing a 128-dimensional "
+        "Hue-Saturation vector per player.\n\n"
+        "All histograms across the entire clip are collected, then classify_teams runs "
+        "K-means with k equals three globally. Clusters are relabeled by size: largest "
+        "becomes Team A, second Team B, smallest is the residual bucket for keepers and "
+        "referees. This global fit is what keeps team identity stable across the video.\n\n"
+        "Pass 2 re-reads the video, applies the per-detection team labels, smooth_counts "
+        "applies a centered five-frame rolling average, annotate_frame draws the coloured "
+        "boxes and HUD, and generate_summary detects pressure shifts. Three durable "
+        "artifacts come out: the annotated video, frame-level CSV, and a text summary.\n\n"
+        "The data flow lines show how the grass mask is reused for both detection filtering "
+        "and jersey histogram extraction — one computation, two uses."
+    ),
+    # 10. Cloud architecture
     (
         "Let me show you how this moves from my laptop to a real deployment.\n\n"
         "The architecture is designed around GCP. Videos land in Cloud Storage, which "
