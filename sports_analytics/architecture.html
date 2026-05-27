@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>sports_analytics — code map playground</title>
+<style>
+  :root {
+    --bg: #0e1117;
+    --panel: #151a23;
+    --panel-2: #1a212d;
+    --line: #2a3142;
+    --ink: #e7ecf3;
+    --ink-dim: #9aa3b4;
+    --muted: #6b7588;
+    --accent: #5aa9ff;
+    --hot: #ff6b35;
+    --hot-bg: #2a1812;
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    --node-orch: #2a3142;
+    --node-pipe: #1f2738;
+    --node-smooth: #1f2e2a;
+    --node-ext: #2a2334;
+    --node-io: #20251c;
+    --conn-data: #5aa9ff;
+    --conn-call: #4ade80;
+    --conn-dep: #8a94a6;
+    --conn-hot: #ff6b35;
+  }
+  * { box-sizing: border-box; }
+  html, body { background: var(--bg); color: var(--ink); margin: 0;
+    font-family: -apple-system, "SF Pro Text", system-ui, sans-serif;
+    font-size: 13px; }
+  .app { display: grid; grid-template-columns: 320px 1fr; height: 100vh; }
+
+  /* ===== Left panel ===== */
+  aside { background: var(--panel); border-right: 1px solid var(--line);
+    overflow-y: auto; padding: 18px 18px 32px; }
+  aside h1 { font-size: 14px; margin: 0 0 2px; letter-spacing: 0.2px; }
+  aside .sub { font-size: 11px; color: var(--ink-dim); margin-bottom: 18px; }
+  aside h2 { font-size: 10.5px; margin: 18px 0 8px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.8px; font-weight: 600; }
+
+  .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .preset {
+    background: var(--panel-2); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 10px; font-size: 11.5px; cursor: pointer;
+    text-align: left; font-family: inherit; transition: all .12s;
+  }
+  .preset:hover { background: #1f2738; border-color: #3a4357; }
+  .preset.active { background: #243044; border-color: var(--accent); color: #cfe3ff; }
+
+  .toggle-row { display: flex; align-items: center; gap: 8px; padding: 5px 0;
+    cursor: pointer; user-select: none; font-size: 12px; }
+  .toggle-row input { accent-color: var(--accent); }
+  .swatch { width: 12px; height: 8px; border-radius: 2px; display: inline-block; }
+  .swatch.line { width: 18px; height: 0; border-top-width: 2.5px; border-top-style: solid; }
+
+  .empty { color: var(--muted); font-size: 11.5px; font-style: italic; padding: 8px 0; }
+
+  .comments-list { display: flex; flex-direction: column; gap: 8px; }
+  .comment {
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px;
+    padding: 9px 10px; font-size: 11.5px;
+  }
+  .comment .target { font-weight: 600; color: #cfe3ff; }
+  .comment .file { color: var(--muted); font-family: ui-monospace, Menlo, monospace;
+    font-size: 10.5px; margin-bottom: 4px; }
+  .comment .text { color: var(--ink); line-height: 1.4; white-space: pre-wrap; }
+  .comment .del {
+    margin-top: 6px; background: transparent; border: none; color: var(--muted);
+    cursor: pointer; font-size: 10.5px; padding: 0; }
+  .comment .del:hover { color: #ff8888; }
+
+  /* ===== Right panel ===== */
+  main { display: grid; grid-template-rows: 1fr auto; min-height: 0; }
+  .canvas-wrap { position: relative; overflow: auto; padding: 20px; background:
+    radial-gradient(circle at 20% 20%, #161c27 0%, var(--bg) 70%); }
+  .canvas-header { display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 12px; }
+  .canvas-title { font-size: 13px; }
+  .canvas-title strong { color: var(--ink); }
+  .canvas-title span { color: var(--ink-dim); margin-left: 8px; }
+  .zoom { display: flex; gap: 4px; }
+  .zoom button { background: var(--panel-2); border: 1px solid var(--line);
+    color: var(--ink); border-radius: 5px; padding: 4px 9px; cursor: pointer;
+    font-family: inherit; font-size: 12px; }
+  .zoom button:hover { background: #1f2738; }
+
+  svg.diagram { display: block; }
+  .node-bg { stroke-width: 1.5; rx: 7; ry: 7; transition: filter .15s; cursor: pointer; }
+  .node-bg:hover { filter: brightness(1.2); }
+  .node-orch  { fill: var(--node-orch); stroke: #3a4660; }
+  .node-pipe  { fill: var(--node-pipe); stroke: #3a4660; }
+  .node-smooth{ fill: var(--node-smooth); stroke: #406050; }
+  .node-ext   { fill: var(--node-ext); stroke: #524060; }
+  .node-io    { fill: var(--node-io); stroke: #4a5a3a; }
+  .node-hot   { fill: var(--hot-bg); stroke: var(--hot); stroke-width: 2; }
+  .node-commented { stroke: #fbbf24 !important; stroke-width: 2.5 !important; }
+
+  .node-title { font: 600 12px -apple-system, system-ui, sans-serif; fill: var(--ink); pointer-events: none; }
+  .node-title-hot { fill: #ffd9c8; }
+  .node-sub   { font: 10.5px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--ink-dim); pointer-events: none; }
+  .hot-tag    { font: 600 9.5px -apple-system, system-ui, sans-serif; fill: var(--hot);
+    letter-spacing: 0.6px; text-transform: uppercase; pointer-events: none; }
+
+  .conn { fill: none; }
+  .conn-data { stroke: var(--conn-data); stroke-width: 1.5; }
+  .conn-call { stroke: var(--conn-call); stroke-width: 1.5; stroke-dasharray: 5 3; }
+  .conn-dep  { stroke: var(--conn-dep); stroke-width: 1.2; stroke-dasharray: 2 4; }
+  .conn-hot  { stroke: var(--conn-hot); stroke-width: 2.5; }
+  .conn-label { font: 10px ui-monospace, Menlo, monospace; fill: var(--muted); pointer-events: none; }
+  .conn-label-hot { fill: #ffb89a; }
+
+  .lane-rule { stroke: #1a2030; stroke-dasharray: 3 5; }
+  .lane-label { font: 600 10px -apple-system, system-ui, sans-serif;
+    fill: var(--muted); text-transform: uppercase; letter-spacing: 0.8px;
+    pointer-events: none; }
+
+  .badge { position: absolute; top: 6px; right: 6px; background: #fbbf24;
+    color: #1a1408; font-weight: 700; font-size: 9.5px; border-radius: 999px;
+    padding: 1px 5px; pointer-events: none; }
+
+  /* ===== Bottom prompt ===== */
+  .prompt-row { background: var(--panel); border-top: 1px solid var(--line);
+    padding: 14px 20px 16px; }
+  .prompt-head { display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 8px; }
+  .prompt-head h3 { margin: 0; font-size: 11.5px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.8px; font-weight: 600; }
+  .prompt-box {
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px;
+    padding: 12px 14px; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 12px; line-height: 1.5; color: var(--ink); white-space: pre-wrap;
+    max-height: 180px; overflow-y: auto;
+  }
+  .copy-btn {
+    background: var(--accent); color: #0a1626; border: none; border-radius: 5px;
+    padding: 6px 12px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    font-family: inherit;
+  }
+  .copy-btn:hover { filter: brightness(1.1); }
+  .copy-btn.copied { background: var(--ok); }
+
+  /* ===== Modal ===== */
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    display: none; align-items: center; justify-content: center; z-index: 50; }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 18px 18px 14px; width: 420px; max-width: 90vw;
+  }
+  .modal h4 { margin: 0 0 2px; font-size: 14px; }
+  .modal .file { color: var(--muted); font-family: ui-monospace, Menlo, monospace;
+    font-size: 11px; margin-bottom: 12px; }
+  .modal textarea {
+    width: 100%; background: var(--panel-2); border: 1px solid var(--line);
+    color: var(--ink); border-radius: 5px; padding: 9px 10px; font-family: inherit;
+    font-size: 12.5px; resize: vertical; min-height: 90px;
+  }
+  .modal .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+  .modal button { background: var(--panel-2); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 5px; padding: 6px 12px;
+    font-size: 11.5px; cursor: pointer; font-family: inherit; }
+  .modal button.primary { background: var(--accent); color: #0a1626; border-color: transparent; }
+  .modal button:hover { filter: brightness(1.1); }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ============== Left sidebar ============== -->
+  <aside>
+    <h1>sports_analytics</h1>
+    <div class="sub">ML6 challenge · soccer player detect + team classify · two-pass pipeline</div>
+
+    <h2>View</h2>
+    <div class="presets" id="presets"></div>
+
+    <h2>Layers</h2>
+    <div id="layer-toggles"></div>
+
+    <h2>Connections</h2>
+    <div id="conn-toggles"></div>
+
+    <h2>Comments <span id="comment-count" style="color:var(--muted);font-weight:400"></span></h2>
+    <div class="comments-list" id="comments-list">
+      <div class="empty">Click any component on the diagram to leave a note for Claude.</div>
+    </div>
+  </aside>
+
+  <!-- ============== Right canvas + prompt ============== -->
+  <main>
+    <div class="canvas-wrap">
+      <div class="canvas-header">
+        <div class="canvas-title">
+          <strong id="view-name">Full System</strong>
+          <span id="view-desc">all modules, all connections</span>
+        </div>
+        <div class="zoom">
+          <button id="zoom-out">−</button>
+          <button id="zoom-reset">100%</button>
+          <button id="zoom-in">+</button>
+        </div>
+      </div>
+
+      <svg class="diagram" id="diagram" width="1180" height="780" viewBox="0 0 1180 780">
+        <defs>
+          <marker id="ah-data" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#5aa9ff"/>
+          </marker>
+          <marker id="ah-call" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#4ade80"/>
+          </marker>
+          <marker id="ah-dep" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#8a94a6"/>
+          </marker>
+          <marker id="ah-hot" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#ff6b35"/>
+          </marker>
+        </defs>
+        <g id="lanes"></g>
+        <g id="connections"></g>
+        <g id="nodes"></g>
+      </svg>
+    </div>
+
+    <div class="prompt-row">
+      <div class="prompt-head">
+        <h3>Prompt</h3>
+        <button class="copy-btn" id="copy-btn">Copy</button>
+      </div>
+      <div class="prompt-box" id="prompt"></div>
+    </div>
+  </main>
+</div>
+
+<!-- ============== Comment modal ============== -->
+<div class="modal-bg" id="modal-bg">
+  <div class="modal">
+    <h4 id="modal-title">Component</h4>
+    <div class="file" id="modal-file"></div>
+    <textarea id="modal-text" placeholder="What about this component? (e.g. 'rewrite this with torch tensors', 'add caching here', 'this is the bottleneck')"></textarea>
+    <div class="row">
+      <button id="modal-cancel">Cancel</button>
+      <button class="primary" id="modal-save">Save comment</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============== DATA: the actual codebase ==============
+
+const NODES = [
+  // Orchestrator
+  { id: 'run_pipeline', label: 'run_pipeline()', file: 'sports_analytics/main.py',
+    note: 'CLI · video I/O · two-pass driver', layer: 'orchestrator',
+    x: 460, y: 100, w: 240, h: 60, hot: false },
+
+  // Pass 1 — HOT
+  { id: 'detect_players', label: 'detect_players()', file: 'sports_analytics/pipeline.py',
+    note: 'YOLOv8s + filters (conf, height, aspect, pitch-mask)',
+    layer: 'detection', x: 60,  y: 240, w: 240, h: 70, hot: true },
+  { id: 'build_pitch_mask', label: 'build_pitch_mask()', file: 'sports_analytics/pipeline.py',
+    note: 'HSV inRange — drops crowd / bench',
+    layer: 'detection', x: 330, y: 240, w: 230, h: 70, hot: true },
+  { id: 'extract_jersey_histogram', label: 'extract_jersey_histogram()', file: 'sports_analytics/pipeline.py',
+    note: 'torso H–S hist, grass masked',
+    layer: 'detection', x: 590, y: 240, w: 250, h: 70, hot: true },
+
+  // Classification (between passes)
+  { id: 'classify_teams', label: 'classify_teams()', file: 'sports_analytics/pipeline.py',
+    note: 'global KMeans k=3 · relabel by size → A / B / Other',
+    layer: 'classification', x: 460, y: 370, w: 280, h: 70, hot: false },
+
+  // Pass 2
+  { id: 'smooth_counts', label: 'smooth_counts()', file: 'sports_analytics/smoothing.py',
+    note: 'centered 5-frame rolling avg',
+    layer: 'smoothing', x: 60,  y: 510, w: 230, h: 60, hot: false },
+  { id: 'annotate_frame', label: 'annotate_frame()', file: 'sports_analytics/pipeline.py',
+    note: 'team-coloured bboxes + HUD overlay',
+    layer: 'annotation', x: 320, y: 510, w: 230, h: 60, hot: false },
+  { id: 'generate_summary', label: 'generate_summary()', file: 'sports_analytics/smoothing.py',
+    note: 'per-team stats · 2-sec ratio shifts >30%',
+    layer: 'smoothing', x: 580, y: 510, w: 240, h: 60, hot: false },
+
+  // External deps
+  { id: 'yolo', label: 'ultralytics.YOLO', file: 'yolov8s.pt (repo root)',
+    note: 'inference · loaded once at module level',
+    layer: 'external', x: 880, y: 240, w: 240, h: 60 },
+  { id: 'sklearn', label: 'sklearn.KMeans', file: 'sklearn.cluster',
+    note: 'k=3 · n_init=10 · seed=42',
+    layer: 'external', x: 880, y: 380, w: 240, h: 50 },
+  { id: 'cv2', label: 'cv2 (OpenCV)', file: 'cv2',
+    note: 'VideoCapture / VideoWriter / color / mask',
+    layer: 'external', x: 880, y: 440, w: 240, h: 50 },
+  { id: 'numpy', label: 'numpy', file: 'numpy',
+    note: 'arrays + rolling math',
+    layer: 'external', x: 880, y: 500, w: 240, h: 50 },
+
+  // I/O
+  { id: 'sample_mp4', label: 'sample.mp4', file: 'input video',
+    note: '', layer: 'io', x: 60, y: 100, w: 180, h: 60 },
+  { id: 'annotated_mp4', label: 'annotated_video.mp4', file: 'output/',
+    note: '', layer: 'io', x: 60,  y: 660, w: 230, h: 50 },
+  { id: 'frame_csv', label: 'frame_stats.csv', file: 'output/',
+    note: 'raw + smoothed counts per frame',
+    layer: 'io', x: 320, y: 660, w: 230, h: 50 },
+  { id: 'summary_txt', label: 'summary.txt', file: 'output/',
+    note: 'team stats + shifts',
+    layer: 'io', x: 580, y: 660, w: 240, h: 50 },
+];
+
+const CONNECTIONS = [
+  // Orchestrator → things it calls
+  { from: 'sample_mp4', to: 'run_pipeline', type: 'data', label: 'read frames' },
+  { from: 'run_pipeline', to: 'detect_players', type: 'hot', label: 'per frame' },
+  { from: 'run_pipeline', to: 'extract_jersey_histogram', type: 'hot', label: 'per detection' },
+  { from: 'run_pipeline', to: 'classify_teams', type: 'call', label: 'all histograms (once)' },
+  { from: 'run_pipeline', to: 'smooth_counts', type: 'call', label: 'raw counts' },
+  { from: 'run_pipeline', to: 'annotate_frame', type: 'call', label: 'pass 2' },
+  { from: 'run_pipeline', to: 'generate_summary', type: 'call' },
+
+  // Within Pass 1
+  { from: 'detect_players', to: 'build_pitch_mask', type: 'hot', label: 'pitch filter' },
+
+  // Between passes data flow
+  { from: 'extract_jersey_histogram', to: 'classify_teams', type: 'data', label: 'hist[]' },
+  { from: 'classify_teams', to: 'annotate_frame', type: 'data', label: 'team labels' },
+  { from: 'smooth_counts', to: 'annotate_frame', type: 'data', label: 'smoothed' },
+
+  // External deps
+  { from: 'yolo', to: 'detect_players', type: 'dep' },
+  { from: 'sklearn', to: 'classify_teams', type: 'dep' },
+  { from: 'cv2', to: 'build_pitch_mask', type: 'dep' },
+  { from: 'cv2', to: 'extract_jersey_histogram', type: 'dep' },
+  { from: 'cv2', to: 'annotate_frame', type: 'dep' },
+  { from: 'numpy', to: 'smooth_counts', type: 'dep' },
+
+  // Output writes
+  { from: 'annotate_frame', to: 'annotated_mp4', type: 'data', label: 'cv2.VideoWriter' },
+  { from: 'run_pipeline', to: 'frame_csv', type: 'data', label: 'csv writer' },
+  { from: 'generate_summary', to: 'summary_txt', type: 'data' },
+];
+
+const LAYERS = [
+  { id: 'io',             label: 'I/O',            color: 'var(--node-io)',     border: '#4a5a3a' },
+  { id: 'orchestrator',   label: 'Orchestrator',   color: 'var(--node-orch)',   border: '#3a4660' },
+  { id: 'detection',      label: 'Detection (Pass 1)', color: 'var(--node-pipe)', border: '#3a4660' },
+  { id: 'classification', label: 'Classification', color: 'var(--node-pipe)',   border: '#3a4660' },
+  { id: 'annotation',     label: 'Annotation (Pass 2)', color: 'var(--node-pipe)', border: '#3a4660' },
+  { id: 'smoothing',      label: 'Smoothing',      color: 'var(--node-smooth)', border: '#406050' },
+  { id: 'external',       label: 'External deps',  color: 'var(--node-ext)',    border: '#524060' },
+];
+
+const CONN_TYPES = [
+  { id: 'hot',  label: 'Hot path (per frame)',  color: '#ff6b35', dash: '' },
+  { id: 'data', label: 'Data flow',             color: '#5aa9ff', dash: '' },
+  { id: 'call', label: 'Function call',         color: '#4ade80', dash: '5 3' },
+  { id: 'dep',  label: 'External dependency',   color: '#8a94a6', dash: '2 4' },
+];
+
+const PRESETS = [
+  { id: 'full',  label: 'Full system',  desc: 'all modules, all connections',
+    layers: ['io','orchestrator','detection','classification','annotation','smoothing','external'],
+    conns:  ['hot','data','call','dep'] },
+  { id: 'hot',   label: 'Hot path only', desc: 'per-frame inner loop · the bottleneck',
+    layers: ['orchestrator','detection'],
+    conns:  ['hot'] },
+  { id: 'pass1', label: 'Pass 1',        desc: 'detection + jersey histogram extraction',
+    layers: ['io','orchestrator','detection','external'],
+    conns:  ['hot','data','call','dep'] },
+  { id: 'pass2', label: 'Pass 2 + I/O',  desc: 'smoothing, annotation, outputs',
+    layers: ['orchestrator','classification','annotation','smoothing','io'],
+    conns:  ['data','call'] },
+  { id: 'logic', label: 'Logic only',    desc: 'hide externals + I/O',
+    layers: ['orchestrator','detection','classification','annotation','smoothing'],
+    conns:  ['hot','data','call'] },
+  { id: 'deps',  label: 'Dependencies',  desc: 'where external libs plug in',
+    layers: ['orchestrator','detection','classification','annotation','smoothing','external'],
+    conns:  ['dep','call'] },
+];
+
+// ============== STATE ==============
+const state = {
+  preset: 'full',
+  layers: {},
+  conns:  {},
+  zoom:   1,
+  comments: [],
+  pendingNode: null,
+};
+// init: full visible
+for (const l of LAYERS)    state.layers[l.id] = true;
+for (const c of CONN_TYPES) state.conns[c.id] = true;
+
+// ============== RENDER: sidebar ==============
+const presetsEl = document.getElementById('presets');
+PRESETS.forEach(p => {
+  const b = document.createElement('button');
+  b.className = 'preset';
+  b.dataset.id = p.id;
+  b.textContent = p.label;
+  b.title = p.desc;
+  b.onclick = () => applyPreset(p.id);
+  presetsEl.appendChild(b);
+});
+
+const layerEl = document.getElementById('layer-toggles');
+LAYERS.forEach(l => {
+  const lab = document.createElement('label');
+  lab.className = 'toggle-row';
+  lab.innerHTML = `<input type="checkbox" data-layer="${l.id}" ${state.layers[l.id]?'checked':''}>
+    <span class="swatch" style="background:${l.color};border:1px solid ${l.border}"></span>
+    <span>${l.label}</span>`;
+  lab.querySelector('input').onchange = e => {
+    state.layers[l.id] = e.target.checked;
+    state.preset = matchPreset();
+    updateAll();
+  };
+  layerEl.appendChild(lab);
+});
+
+const connEl = document.getElementById('conn-toggles');
+CONN_TYPES.forEach(c => {
+  const lab = document.createElement('label');
+  lab.className = 'toggle-row';
+  const dashCSS = c.dash ? `border-top-style:dashed` : `border-top-style:solid`;
+  lab.innerHTML = `<input type="checkbox" data-conn="${c.id}" ${state.conns[c.id]?'checked':''}>
+    <span class="swatch line" style="border-top-color:${c.color};${dashCSS}"></span>
+    <span>${c.label}</span>`;
+  lab.querySelector('input').onchange = e => {
+    state.conns[c.id] = e.target.checked;
+    state.preset = matchPreset();
+    updateAll();
+  };
+  connEl.appendChild(lab);
+});
+
+// ============== RENDER: canvas ==============
+const lanesG = document.getElementById('lanes');
+const connG  = document.getElementById('connections');
+const nodesG = document.getElementById('nodes');
+const svg    = document.getElementById('diagram');
+
+// Background lane labels (always present)
+function renderLanes() {
+  lanesG.innerHTML = '';
+  const lanes = [
+    { y: 88,  label: 'Input · Orchestrator' },
+    { y: 228, label: 'Pass 1 · per-frame  ▶  HOT PATH' },
+    { y: 358, label: 'Between passes · once' },
+    { y: 498, label: 'Pass 2 · per-frame' },
+    { y: 648, label: 'Output' },
+  ];
+  for (const ln of lanes) {
+    const t = svgEl('text', { x: 20, y: ln.y, class: 'lane-label' });
+    t.textContent = ln.label;
+    lanesG.appendChild(t);
+    lanesG.appendChild(svgEl('line', {
+      x1: 20, x2: 1160, y1: ln.y + 8, y2: ln.y + 8, class: 'lane-rule'
+    }));
+  }
+}
+
+function renderNodes() {
+  nodesG.innerHTML = '';
+  for (const n of NODES) {
+    if (!state.layers[n.layer]) continue;
+    const g = svgEl('g', { transform: `translate(${n.x},${n.y})`, 'data-id': n.id });
+    g.style.cursor = 'pointer';
+    g.onclick = () => openComment(n);
+
+    const isHot = n.hot;
+    const commented = state.comments.some(c => c.target === n.id);
+    const bg = svgEl('rect', {
+      x: 0, y: 0, width: n.w, height: n.h,
+      class: 'node-bg ' + (isHot ? 'node-hot' : `node-${n.layer === 'orchestrator' ? 'orch'
+        : n.layer === 'smoothing' ? 'smooth'
+        : n.layer === 'external'  ? 'ext'
+        : n.layer === 'io'        ? 'io' : 'pipe'}`) + (commented ? ' node-commented' : ''),
+    });
+    g.appendChild(bg);
+
+    const title = svgEl('text', {
+      x: n.w / 2, y: 22, 'text-anchor': 'middle',
+      class: 'node-title' + (isHot ? ' node-title-hot' : '')
+    });
+    title.textContent = n.label;
+    g.appendChild(title);
+
+    if (n.file) {
+      const sub = svgEl('text', { x: n.w / 2, y: 38, 'text-anchor': 'middle', class: 'node-sub' });
+      sub.textContent = n.file;
+      g.appendChild(sub);
+    }
+    if (n.note) {
+      const note = svgEl('text', { x: n.w / 2, y: 54, 'text-anchor': 'middle', class: 'node-sub' });
+      note.textContent = n.note;
+      g.appendChild(note);
+    }
+    if (isHot) {
+      const tag = svgEl('text', { x: n.w / 2, y: n.h - 5, 'text-anchor': 'middle', class: 'hot-tag' });
+      tag.textContent = '● HOT';
+      g.appendChild(tag);
+    }
+    if (commented) {
+      const dot = svgEl('circle', { cx: n.w - 10, cy: 10, r: 5, fill: '#fbbf24' });
+      g.appendChild(dot);
+    }
+    nodesG.appendChild(g);
+  }
+}
+
+function nodeById(id) { return NODES.find(n => n.id === id); }
+
+function renderConnections() {
+  connG.innerHTML = '';
+  for (const c of CONNECTIONS) {
+    if (!state.conns[c.type]) continue;
+    const a = nodeById(c.from), b = nodeById(c.to);
+    if (!a || !b) continue;
+    if (!state.layers[a.layer] || !state.layers[b.layer]) continue;
+
+    const [x1, y1, x2, y2] = anchorPoints(a, b);
+    const dx = x2 - x1, dy = y2 - y1;
+    // bezier control offset proportional to distance
+    const cox = Math.abs(dx) * 0.35;
+    const coy = Math.abs(dy) * 0.35;
+
+    let d;
+    if (Math.abs(dy) > Math.abs(dx) * 0.6) {
+      // mostly vertical
+      d = `M ${x1} ${y1} C ${x1} ${y1 + coy}, ${x2} ${y2 - coy}, ${x2} ${y2}`;
+    } else {
+      // mostly horizontal
+      d = `M ${x1} ${y1} C ${x1 + cox} ${y1}, ${x2 - cox} ${y2}, ${x2} ${y2}`;
+    }
+
+    const path = svgEl('path', {
+      d, class: 'conn conn-' + c.type, 'marker-end': `url(#ah-${c.type})`
+    });
+    connG.appendChild(path);
+
+    if (c.label) {
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2 - 6;
+      const lbl = svgEl('text', {
+        x: mx, y: my, 'text-anchor': 'middle',
+        class: 'conn-label' + (c.type === 'hot' ? ' conn-label-hot' : '')
+      });
+      lbl.textContent = c.label;
+      connG.appendChild(lbl);
+    }
+  }
+}
+
+// pick the best edges to draw an arrow between two boxes
+function anchorPoints(a, b) {
+  const acx = a.x + a.w / 2, acy = a.y + a.h / 2;
+  const bcx = b.x + b.w / 2, bcy = b.y + b.h / 2;
+  const dx = bcx - acx, dy = bcy - acy;
+  let x1, y1, x2, y2;
+  if (Math.abs(dy) > Math.abs(dx) * 0.8) {
+    // top/bottom edges
+    if (dy > 0) { y1 = a.y + a.h; y2 = b.y; }
+    else        { y1 = a.y;        y2 = b.y + b.h; }
+    x1 = acx; x2 = bcx;
+  } else {
+    // left/right edges
+    if (dx > 0) { x1 = a.x + a.w; x2 = b.x; }
+    else        { x1 = a.x;        x2 = b.x + b.w; }
+    y1 = acy; y2 = bcy;
+  }
+  return [x1, y1, x2, y2];
+}
+
+function svgEl(tag, attrs = {}) {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.setAttribute('class', v);
+    else e.setAttribute(k, v);
+  }
+  return e;
+}
+
+// ============== Comment modal ==============
+const modalBg = document.getElementById('modal-bg');
+const modalTitle = document.getElementById('modal-title');
+const modalFile = document.getElementById('modal-file');
+const modalText = document.getElementById('modal-text');
+document.getElementById('modal-cancel').onclick = closeModal;
+document.getElementById('modal-save').onclick = saveComment;
+modalBg.onclick = (e) => { if (e.target === modalBg) closeModal(); };
+modalText.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) saveComment();
+  if (e.key === 'Escape') closeModal();
+});
+
+function openComment(node) {
+  state.pendingNode = node;
+  modalTitle.textContent = node.label;
+  modalFile.textContent = node.file;
+  const existing = state.comments.find(c => c.target === node.id);
+  modalText.value = existing ? existing.text : '';
+  modalBg.classList.add('open');
+  setTimeout(() => modalText.focus(), 10);
+}
+function closeModal() {
+  modalBg.classList.remove('open');
+  state.pendingNode = null;
+}
+function saveComment() {
+  const node = state.pendingNode;
+  if (!node) return;
+  const text = modalText.value.trim();
+  state.comments = state.comments.filter(c => c.target !== node.id);
+  if (text) {
+    state.comments.push({
+      id: Date.now(), target: node.id,
+      targetLabel: node.label, targetFile: node.file, text
+    });
+  }
+  closeModal();
+  updateAll();
+}
+
+// ============== Comments list ==============
+function renderComments() {
+  const list = document.getElementById('comments-list');
+  const count = document.getElementById('comment-count');
+  count.textContent = state.comments.length ? `(${state.comments.length})` : '';
+  if (!state.comments.length) {
+    list.innerHTML = '<div class="empty">Click any component on the diagram to leave a note for Claude.</div>';
+    return;
+  }
+  list.innerHTML = '';
+  for (const c of state.comments) {
+    const el = document.createElement('div');
+    el.className = 'comment';
+    el.innerHTML = `
+      <div class="target">${escapeHTML(c.targetLabel)}</div>
+      <div class="file">${escapeHTML(c.targetFile)}</div>
+      <div class="text">${escapeHTML(c.text)}</div>
+      <button class="del" data-id="${c.id}">remove</button>`;
+    el.querySelector('.del').onclick = () => {
+      state.comments = state.comments.filter(x => x.id !== c.id);
+      updateAll();
+    };
+    list.appendChild(el);
+  }
+}
+function escapeHTML(s) {
+  return s.replace(/[&<>"']/g, m => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[m]));
+}
+
+// ============== Presets ==============
+function applyPreset(id) {
+  const p = PRESETS.find(x => x.id === id);
+  if (!p) return;
+  state.preset = id;
+  for (const l of LAYERS)    state.layers[l.id] = p.layers.includes(l.id);
+  for (const c of CONN_TYPES) state.conns[c.id]  = p.conns.includes(c.id);
+  // re-sync the actual checkboxes
+  document.querySelectorAll('input[data-layer]').forEach(i => i.checked = state.layers[i.dataset.layer]);
+  document.querySelectorAll('input[data-conn]').forEach(i  => i.checked = state.conns[i.dataset.conn]);
+  updateAll();
+}
+function matchPreset() {
+  for (const p of PRESETS) {
+    const layersMatch = LAYERS.every(l => state.layers[l.id] === p.layers.includes(l.id));
+    const connsMatch  = CONN_TYPES.every(c => state.conns[c.id]  === p.conns.includes(c.id));
+    if (layersMatch && connsMatch) return p.id;
+  }
+  return 'custom';
+}
+
+// ============== Prompt output ==============
+function updatePrompt() {
+  const visibleLayers = LAYERS.filter(l => state.layers[l.id]).map(l => l.label);
+  const visibleConns  = CONN_TYPES.filter(c => state.conns[c.id]).map(c => c.label);
+  const isFull = state.preset === 'full';
+
+  const lines = [];
+  lines.push("This is the sports_analytics codebase (ML6 challenge — soccer player");
+  lines.push("detection + per-team frame counts). It's a two-pass pipeline driven from");
+  lines.push("sports_analytics/main.py::run_pipeline, with the per-frame inner loop");
+  lines.push("(detect_players → build_pitch_mask → extract_jersey_histogram) as the hot");
+  lines.push("path. KMeans runs once globally between passes so team IDs stay stable.");
+  lines.push("");
+
+  if (!isFull) {
+    const p = PRESETS.find(x => x.id === state.preset);
+    const viewLabel = p ? p.label : 'custom view';
+    lines.push(`I'm looking at it through the "${viewLabel}" view —`);
+    lines.push(`visible layers: ${visibleLayers.join(', ')}.`);
+    if (visibleConns.length < CONN_TYPES.length) {
+      lines.push(`Showing only these connection types: ${visibleConns.join(', ')}.`);
+    }
+    lines.push("");
+  }
+
+  if (state.comments.length === 0) {
+    lines.push("(No component-specific feedback — exploring the map.)");
+  } else {
+    lines.push(`Feedback on ${state.comments.length} component${state.comments.length > 1 ? 's' : ''}:`);
+    lines.push("");
+    for (const c of state.comments) {
+      lines.push(`**${c.targetLabel}** (${c.targetFile}):`);
+      lines.push(c.text);
+      lines.push("");
+    }
+  }
+
+  document.getElementById('prompt').textContent = lines.join('\n').trim();
+}
+
+// ============== View name + zoom ==============
+function updateViewName() {
+  const p = PRESETS.find(x => x.id === state.preset);
+  document.getElementById('view-name').textContent = p ? p.label : 'Custom view';
+  document.getElementById('view-desc').textContent = p ? p.desc  : 'customised layer / connection toggles';
+  document.querySelectorAll('.preset').forEach(b => {
+    b.classList.toggle('active', b.dataset.id === state.preset);
+  });
+}
+
+document.getElementById('zoom-in').onclick    = () => setZoom(state.zoom * 1.15);
+document.getElementById('zoom-out').onclick   = () => setZoom(state.zoom / 1.15);
+document.getElementById('zoom-reset').onclick = () => setZoom(1);
+function setZoom(z) {
+  state.zoom = Math.max(0.5, Math.min(2.2, z));
+  svg.setAttribute('width',  1180 * state.zoom);
+  svg.setAttribute('height', 780  * state.zoom);
+  document.getElementById('zoom-reset').textContent = Math.round(state.zoom * 100) + '%';
+}
+
+// ============== Copy button ==============
+const copyBtn = document.getElementById('copy-btn');
+copyBtn.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById('prompt').textContent);
+    copyBtn.textContent = 'Copied!';
+    copyBtn.classList.add('copied');
+    setTimeout(() => { copyBtn.textContent = 'Copy'; copyBtn.classList.remove('copied'); }, 1400);
+  } catch (e) {
+    copyBtn.textContent = 'Copy failed';
+    setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1400);
+  }
+};
+
+// ============== Master update ==============
+function updateAll() {
+  renderLanes();
+  renderConnections();
+  renderNodes();
+  renderComments();
+  updateViewName();
+  updatePrompt();
+}
+updateAll();
+</script>
+</body>
+</html>
